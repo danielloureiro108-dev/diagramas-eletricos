@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerador de Diagrama Elétrico</title>
+<style>
+/* Plano: ferramenta técnica, tabela de-para à esquerda, diagrama unifilar à direita. Tons de prancheta + âmbar elétrico. */
+:root{--bg:#f4f5f2;--panel:#ffffff;--ink:#1c2321;--muted:#66706c;--line:#d9ddd8;--accent:#d97a06;--accent-ink:#fff;--ok:#2f7d4f;--warn:#c98a00;--err:#c0392b;--grid:#e6e8e3;--node:#ffffff;--wire:#3b4541}
+@media (prefers-color-scheme:dark){:root{--bg:#121615;--panel:#1a1f1e;--ink:#e7ebe8;--muted:#98a29e;--line:#2c3432;--accent:#f0a23b;--accent-ink:#1a1200;--ok:#5bbf84;--warn:#e7b437;--err:#ec6a5c;--grid:#1d2322;--node:#1f2524;--wire:#b9c3bf}}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;display:flex;align-items:center;gap:8px}
+header h1 .bolt{width:22px;height:22px;border-radius:5px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink);font-weight:800}
+header .sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);padding:6px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.btn.sm{padding:3px 8px;font-size:12px}
+.btn.ghost{border-color:transparent;background:transparent}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+#toast.on{opacity:1}
+</style>
+<header>
+  <h1><span class="bolt">⚡</span>Gerador de Diagrama Elétrico</h1>
+  <span style="color:var(--muted);font-size:12px">de-para de circuitos → diagrama unifilar</span>
+  <span class="sp"></span>
+  <button class="btn" id="bExemplo">Carregar exemplo</button>
+  <button class="btn" id="bLimpar">Limpar</button>
+  <label class="btn">Importar JSON/CSV<input type="file" id="fImport" accept=".json,.csv,.txt" hidden></label>
+  <button class="btn pri" id="bFolha">PDF / Folha de engenharia</button>
+  <button class="btn" id="bExport">Exportar ▾</button>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(420px,46%) 1fr;height:calc(100vh - 53px)}
+@media (max-width:900px){main{grid-template-columns:1fr;height:auto}#stage{height:70vh}}
+#left{display:flex;flex-direction:column;border-right:1px solid var(--line);min-width:0;min-height:0;background:var(--panel)}
+.tabs{display:flex;gap:2px;padding:8px 10px 0;border-bottom:1px solid var(--line)}
+.tab{padding:7px 12px;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;cursor:pointer;background:none;color:var(--muted)}
+.tab.on{background:var(--bg);border-color:var(--line);color:var(--ink);font-weight:600;margin-bottom:-1px}
+.pane{display:none;overflow:auto;flex:1;padding:10px;background:var(--bg)}
+.pane.on{display:block}
+table.grid{border-collapse:collapse;width:100%;font-size:12px}
+table.grid th{position:sticky;top:-10px;background:var(--bg);text-align:left;font-weight:600;color:var(--muted);padding:4px 3px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+table.grid td{padding:2px 2px;border-bottom:1px solid var(--line)}
+table.grid input,table.grid select{width:100%;min-width:46px;border:1px solid transparent;background:transparent;padding:4px 4px;border-radius:4px}
+table.grid input:focus,table.grid select:focus{border-color:var(--accent);background:var(--panel);outline:none}
+table.grid tr.err td:first-child{box-shadow:inset 3px 0 var(--err)}
+table.grid tr.warn td:first-child{box-shadow:inset 3px 0 var(--warn)}
+.row-actions{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap;align-items:center}
+.hint{color:var(--muted);font-size:12px;margin:6px 0}
+.del{cursor:pointer;color:var(--muted);background:none;border:none;padding:2px 6px}.del:hover{color:var(--err)}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:10px;margin:0 0 12px;background:var(--panel)}
+legend{font-weight:600;padding:0 4px}
+.f{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;align-items:center}
+.f input,.f select,textarea{border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--bg);width:100%}
+textarea{min-height:90px;resize:vertical}
+#iaDrop{border:1.5px dashed var(--line);border-radius:8px;padding:12px;text-align:center;background:var(--bg);outline:none}
+#iaDrop.over,#iaDrop:focus{border-color:var(--accent)}
+#iaDrop .lnk{color:var(--accent);cursor:pointer;text-decoration:underline}
+#iaThumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;justify-content:center}
+#iaThumbs .th{position:relative;width:92px;height:70px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#fff}
+#iaThumbs .th img{width:100%;height:100%;object-fit:cover}
+#iaThumbs .th button{position:absolute;top:2px;right:2px;border:none;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;font-size:11px;padding:1px 5px}
+#iaThumbs .th span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<main>
+<section id="left">
+  <div class="tabs">
+    <button class="tab on" data-t="lig">Ligações (de-para)</button>
+    <button class="tab" data-t="eq">Equipamentos</button>
+    <button class="tab" data-t="chk">Verificações <span id="chkCount"></span></button>
+    <button class="tab" data-t="ia">IA</button>
+    <button class="tab" data-t="cfg">Parâmetros</button>
+  </div>
+
+  <div class="pane on" id="p-lig">
+    <table class="grid" id="tLig"><thead><tr>
+      <th>Origem</th><th>Saída</th><th>Disj. (A)</th><th>Curva</th><th>Sistema</th><th>Cabo mm²</th><th>Compr. m</th><th>Tensão V</th><th>Carga kW</th><th>Destino</th><th>Entrada</th><th></th>
+    </tr></thead><tbody></tbody></table>
+    <div class="row-actions">
+      <button class="btn pri sm" id="bAddLig">+ Ligação</button>
+      <span class="hint">Nomes novos em Origem/Destino viram equipamentos automaticamente. Carga vazia = soma das cargas a jusante.</span>
+    </div>
+  </div>
+
+  <div class="pane" id="p-eq">
+    <table class="grid" id="tEq"><thead><tr><th>Nome</th><th>Tipo</th><th>Tensão nominal</th><th>Observação</th><th></th></tr></thead><tbody></tbody></table>
+    <div class="row-actions"><button class="btn pri sm" id="bAddEq">+ Equipamento</button><span class="hint">O tipo define o símbolo no diagrama.</span></div>
+  </div>
+
+  <div class="pane" id="p-chk"><div id="chkList"></div></div>
+
+  <div class="pane" id="p-ia">
+    <fieldset><legend>Provedor (opcional)</legend>
+      <div class="f">
+        <label>Endpoint</label><input id="iaUrl" class="mono" value="https://ollama.com/api/chat">
+        <label>Modelo (texto)</label><input id="iaModel" class="mono" value="gpt-oss:120b">
+        <label>Modelo (imagens)</label><input id="iaModelV" class="mono" value="qwen3-vl:235b">
+        <label>API key</label><input id="iaKey" type="password" placeholder="fica só neste navegador">
+      </div>
+      <p class="hint">Formato de API do Ollama (/api/chat). Com imagens anexadas, usa o modelo de imagens (precisa ter visão). Se o ambiente bloquear a chamada direta, use "Copiar prompt" em qualquer chat de IA e cole a resposta abaixo.</p>
+    </fieldset>
+    <fieldset><legend>Imagens (print, foto, rascunho)</legend>
+      <div id="iaDrop" tabindex="0">
+        <div class="dz-txt"><b>Arraste</b>, <label class="lnk">escolha<input type="file" id="iaFiles" accept="image/*" multiple hidden></label> ou <b>cole com Ctrl+V</b><br><span class="hint">unifilar antigo, quadro de cargas, etiqueta de painel, foto do quadro, croqui no papel</span></div>
+        <div id="iaThumbs"></div>
+      </div>
+    </fieldset>
+    <fieldset><legend>Descreva a instalação</legend>
+      <textarea id="iaDesc" placeholder="Opcional se houver imagem — use para complementar (tensões, comprimentos, o que ignorar). Ex.: Trafo 500 kVA 13,8 kV/380 V alimenta QTA, que também recebe o gerador de 300 kVA. QTA alimenta QGBT com cabo 185 mm² 20 m. Do QGBT saem QD-TI (40 A, 3F+N, 16 mm², 35 m)..."></textarea>
+      <div class="row-actions">
+        <button class="btn pri sm" id="bIaGerar">Gerar com IA</button>
+        <button class="btn sm" id="bIaPrompt">Copiar prompt</button>
+        <label class="hint"><input type="checkbox" id="iaMerge"> somar às ligações atuais</label>
+      </div>
+      <div class="hint" id="iaStatus"></div>
+    </fieldset>
+    <fieldset><legend>Colar resposta JSON</legend>
+      <textarea id="iaPaste" class="mono" placeholder='{"equipamentos":[...],"ligacoes":[...]}'></textarea>
+      <div class="row-actions"><button class="btn sm" id="bIaAplicar">Aplicar JSON</button></div>
+    </fieldset>
+  </div>
+
+  <div class="pane" id="p-cfg">
+    <fieldset><legend>Cálculo</legend>
+      <div class="f">
+        <label>Fator de potência</label><input id="cFp" type="number" step="0.01" value="0.92">
+        <label>ρ condutor (Ω·mm²/m)</label><input id="cRho" type="number" step="0.0001" value="0.0178">
+        <label>ΔV máx. circuito %</label><input id="cDv" type="number" step="0.5" value="4">
+        <label>ΔV máx. acumulada %</label><input id="cDvAc" type="number" step="0.5" value="7">
+      </div>
+      <p class="hint">Estimativa para pré-dimensionamento: cobre/PVC 70 °C, método de referência B1 (NBR 5410), sem fatores de agrupamento ou temperatura, reatância desprezada. Não substitui o projeto de um responsável técnico.</p>
+    </fieldset>
+    <fieldset><legend>Diagrama</legend>
+      <div class="f">
+        <label>Título</label><input id="cTitulo" value="Diagrama Unifilar">
+        <label>Rótulos dos cabos</label><select id="cRot"><option value="full">completos</option><option value="short">resumidos</option><option value="none">ocultos</option></select>
+        <label>Cor dos cabos</label><select id="cCor"><option value="status">por verificação</option><option value="tensao">por tensão</option></select>
+      </div>
+    </fieldset>
+  </div>
+</section>
+
+<style>
+#stage{position:relative;overflow:hidden;background:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;cursor:grab;min-height:0}
+#stage.drag{cursor:grabbing}
+#svg{width:100%;height:100%;display:block;touch-action:none}
+.zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:4px}
+.zoom .btn{width:34px;padding:5px 0;text-align:center}
+.legend{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap;max-width:calc(100% - 24px)}
+.legend i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:4px;border-radius:2px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);text-align:center;pointer-events:none}
+#menu{position:fixed;display:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+#menu button{display:block;width:100%;text-align:left;border:none;background:none;padding:7px 12px;border-radius:5px;cursor:pointer}
+#menu button:hover{background:var(--bg)}
+</style>
+<section id="stage">
+  <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="empty" id="empty">Nenhuma ligação ainda.<br>Carregue o exemplo ou adicione ligações à esquerda.</div>
+  <div class="zoom">
+    <button class="btn" id="zIn" title="Aproximar">+</button>
+    <button class="btn" id="zOut" title="Afastar">−</button>
+    <button class="btn" id="zFit" title="Ajustar à tela">⤢</button>
+  </div>
+  <div class="legend" id="legend"></div>
+</section>
+</main>
+
+<style>
+#folha{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:30;padding:20px}
+#folha .box{background:var(--panel);border-radius:10px;display:grid;grid-template-columns:360px 1fr;width:100%;height:100%;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+@media (max-width:900px){#folha .box{grid-template-columns:1fr;overflow:auto}}
+#folha .form{overflow:auto;padding:14px;border-right:1px solid var(--line)}
+#folha .form h2{font-size:15px;margin:0 0 10px}
+#folha .f{grid-template-columns:110px minmax(0,1fr);margin-bottom:6px}
+#folha fieldset{min-width:0}#folha .f>*,#folha .two>*{min-width:0;width:100%}
+#folha .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#folha .pv{display:flex;flex-direction:column;min-width:0;min-height:0;background:#8a8f8c}
+#folha .pvbar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+#fPrev{flex:1;min-height:420px;padding:18px;display:flex;align-items:center;justify-content:center}
+#fPrev svg{max-width:100%;max-height:100%;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px;margin:3px 0}
+</style>
+<div id="folha"><div class="box">
+  <div class="form">
+    <h2>Folha de engenharia</h2>
+    <fieldset><legend>Formato</legend>
+      <div class="two"><select id="f_fmt"><option>A4</option><option>A3</option><option>A2</option><option>A1</option><option>A0</option></select>
+      <select id="f_orient"><option value="L">Paisagem</option><option value="P">Retrato</option></select></div>
+      <label class="chk"><input type="checkbox" id="f_zonas"> Zonas de referência na moldura</label>
+      <label class="chk"><input type="checkbox" id="f_legenda"> Legenda de símbolos (A3 ou maior)</label>
+      <label class="chk"><input type="checkbox" id="f_lista"> Lista de circuitos em folhas seguintes</label>
+      <div class="f" style="margin-top:6px"><label>Impressão</label><select id="f_cores"><option value="cor">Colorida</option><option value="pb">Preto e branco</option></select></div>
+    </fieldset>
+    <fieldset><legend>Carimbo</legend>
+      <div class="f"><label>Empresa</label><input id="f_empresa"></div>
+      <div class="f"><label>Subtítulo</label><input id="f_subtitulo" placeholder="Diretoria / cliente / unidade"></div>
+      <div class="f"><label>Logo</label><div style="display:flex;gap:6px;align-items:center"><label class="btn sm">Escolher<input type="file" id="fLogo" accept="image/png,image/jpeg,image/svg+xml" hidden></label><button class="btn sm ghost" id="fLogoRm">remover</button><span class="hint" id="fLogoInfo"></span></div></div>
+      <div class="f"><label>Título</label><input id="f_titulo"></div>
+      <div class="f"><label>Projeto</label><input id="f_projeto"></div>
+      <div class="f"><label>Área / unidade</label><input id="f_area"></div>
+      <div class="f"><label>Desenho nº</label><input id="f_numero"></div>
+      <div class="two" style="margin-bottom:6px"><input id="f_rev" placeholder="Rev."><input id="f_escala" placeholder="Escala"></div>
+      <div class="f"><label>Desenhista</label><input id="f_desenhista"></div>
+      <div class="f"><label>Verificado</label><input id="f_verificado"></div>
+      <div class="f"><label>Aprovado</label><input id="f_aprovado"></div>
+      <div class="f"><label>Data</label><input id="f_data"></div>
+    </fieldset>
+    <fieldset><legend>Revisões</legend>
+      <textarea id="f_revisoes" class="mono" style="min-height:70px"></textarea>
+      <p class="hint">Uma por linha: REV;DATA;DESCRIÇÃO;POR;APROV.</p>
+    </fieldset>
+    <fieldset><legend>Notas</legend><textarea id="f_notas"></textarea></fieldset>
+  </div>
+  <div class="pv">
+    <div class="pvbar">
+      <button class="btn sm" id="fAnt">◀</button><span id="fPag" style="font-size:13px"></span><button class="btn sm" id="fProx">▶</button>
+      <span style="flex:1"></span>
+      <button class="btn" id="fSvg">SVG desta folha</button>
+      <button class="btn pri" id="fPdf">Gerar PDF</button>
+      <button class="btn ghost" id="fFechar">Fechar ✕</button>
+    </div>
+    <div id="fPrev"></div>
+  </div>
+</div></div>
+<div id="menu">
+  <button data-x="json">Baixar JSON</button>
+  <button data-x="csv">Baixar CSV (ligações)</button>
+  <button data-x="svg">Baixar SVG</button>
+  <button data-x="png">Baixar PNG</button>
+  <button data-x="pdf">PDF (folha de engenharia)…</button>
+  <hr style="border:none;border-top:1px solid var(--line);margin:4px 0">
+  <button data-x="cjson">Copiar JSON</button>
+  <button data-x="csvg">Copiar SVG</button>
+</div>
+<div id="toast"></div>
+
+<script>
+// ===== Modelo =====
+const TIPOS={
+  rede:'Rede / Concessionária',transformador:'Transformador',gerador:'Gerador (GMG)',ats:'QTA / ATS',
+  quadro:'Quadro (QGBT/QD)',ups:'UPS / Nobreak',retificador:'Retificador / Fonte CC',motor:'Motor / Bomba',
+  iluminacao:'Iluminação',tomada:'Tomadas',rack:'Rack / Servidor',hvac:'Ar-condicionado',carga:'Carga genérica'
+};
+const SISTEMAS=['1F+N','2F','3F','3F+N'];
+const CURVAS=['B','C','D','—'];
+// Capacidade de condução (A) — cobre/PVC 70 °C, método B1, NBR 5410 (tab. 36). [2 condutores carregados, 3 carregados]
+const IZ={1.5:[17.5,15.5],2.5:[24,21],4:[32,28],6:[41,36],10:[57,50],16:[76,68],25:[101,89],35:[125,110],50:[151,134],70:[192,171],95:[232,207],120:[269,239],150:[309,275],185:[353,314],240:[415,370],300:[477,426]};
+
+let S={equip:[],lig:[]};
+
+function guessTipo(n){
+  const s=n.toUpperCase();
+  if(/CONCESS|REDE|ENTRADA|CEMIG|LIGHT|ENEL/.test(s))return'rede';
+  if(/^TR|TRAFO|TRANSF/.test(s))return'transformador';
+  if(/GMG|GERADOR|^GER|^DG/.test(s))return'gerador';
+  if(/QTA|ATS|TRANSFER/.test(s))return'ats';
+  if(/UPS|NOBREAK|NO-BREAK/.test(s))return'ups';
+  if(/RETIF|FONTE|CC|DC/.test(s))return'retificador';
+  if(/^Q|QUADRO|PAINEL|CCM|PDU/.test(s))return'quadro';
+  if(/MOTOR|BOMBA|^M\d|COMPRESS|VENT/.test(s))return'motor';
+  if(/ILUM|LUZ|LUMIN/.test(s))return'iluminacao';
+  if(/TOMADA|TUG|TUE/.test(s))return'tomada';
+  if(/RACK|SERV|SWITCH|CPD|DATACENTER/.test(s))return'rack';
+  if(/AR-?COND|HVAC|SPLIT|CHILLER/.test(s))return'hvac';
+  return'carga';
+}
+function syncEquip(){
+  const names=new Set(S.equip.map(e=>e.nome));
+  S.lig.forEach(l=>[l.origem,l.destino].forEach(n=>{n=(n||'').trim();if(n&&!names.has(n)){S.equip.push({nome:n,tipo:guessTipo(n),tensao:'',obs:''});names.add(n);}}));
+}
+const eqByName=n=>S.equip.find(e=>e.nome===n);
+const num=v=>{const x=parseFloat(String(v??'').replace(',','.'));return isFinite(x)?x:null};
+
+// ===== Persistência leve =====
+function save(){try{localStorage.setItem('gde.v1',JSON.stringify({S,cfg:readCfg(),ia:{url:$('iaUrl').value,model:$('iaModel').value,modelV:$('iaModelV').value}}))}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem('gde.v1')||'null');if(d&&d.S){S=d.S;if(d.cfg)writeCfg(d.cfg);if(d.ia){$('iaUrl').value=d.ia.url||$('iaUrl').value;$('iaModel').value=d.ia.model||$('iaModel').value;$('iaModelV').value=d.ia.modelV||$('iaModelV').value}return true}}catch(e){}return false}
+const $=id=>document.getElementById(id);
+function readCfg(){return{fp:num($('cFp').value)||0.92,rho:num($('cRho').value)||0.0178,dv:num($('cDv').value)||4,dvAc:num($('cDvAc').value)||7,titulo:$('cTitulo').value,rot:$('cRot').value,cor:$('cCor').value}}
+function writeCfg(c){$('cFp').value=c.fp;$('cRho').value=c.rho;$('cDv').value=c.dv;$('cDvAc').value=c.dvAc??7;$('cTitulo').value=c.titulo||'Diagrama Unifilar';$('cRot').value=c.rot||'full';$('cCor').value=c.cor||'status'}
+
+// ===== Exemplo =====
+function exemplo(){
+  S={equip:[
+    {nome:'Concessionária',tipo:'rede',tensao:'13,8 kV',obs:''},
+    {nome:'TR-01',tipo:'transformador',tensao:'13,8 kV / 380 V',obs:'500 kVA'},
+    {nome:'GMG-01',tipo:'gerador',tensao:'380 V',obs:'300 kVA'},
+    {nome:'QTA-01',tipo:'ats',tensao:'380 V',obs:''},
+    {nome:'QGBT',tipo:'quadro',tensao:'380/220 V',obs:''},
+    {nome:'UPS-01',tipo:'ups',tensao:'380 V',obs:'40 kVA'},
+    {nome:'QD-TI',tipo:'quadro',tensao:'380/220 V',obs:'estabilizado'},
+    {nome:'Rack-01',tipo:'rack',tensao:'220 V',obs:''},
+    {nome:'Rack-02',tipo:'rack',tensao:'220 V',obs:''},
+    {nome:'AC-CPD',tipo:'hvac',tensao:'380 V',obs:''},
+    {nome:'QD-Força',tipo:'quadro',tensao:'380/220 V',obs:''},
+    {nome:'Bomba-01',tipo:'motor',tensao:'380 V',obs:'7,5 cv'},
+    {nome:'Tomadas Escritório',tipo:'tomada',tensao:'220 V',obs:''},
+    {nome:'QD-Ilum',tipo:'quadro',tensao:'220 V',obs:''},
+    {nome:'Ilum. Bloco A',tipo:'iluminacao',tensao:'220 V',obs:''},
+    {nome:'Ilum. Externa',tipo:'iluminacao',tensao:'220 V',obs:''}
+  ],lig:[
+    {origem:'Concessionária',saida:'',disj:'',curva:'—',sistema:'3F',cabo:'35',comp:'40',tensao:'13800',kw:'',destino:'TR-01',entrada:'AT'},
+    {origem:'TR-01',saida:'BT',disj:'350',curva:'—',sistema:'3F+N',cabo:'240',comp:'15',tensao:'380',kw:'',destino:'QTA-01',entrada:'Normal'},
+    {origem:'GMG-01',saida:'',disj:'300',curva:'—',sistema:'3F+N',cabo:'185',comp:'30',tensao:'380',kw:'',destino:'QTA-01',entrada:'Emergência'},
+    {origem:'QTA-01',saida:'Saída',disj:'350',curva:'—',sistema:'3F+N',cabo:'240',comp:'10',tensao:'380',kw:'',destino:'QGBT',entrada:'Barramento'},
+    {origem:'QGBT',saida:'C1',disj:'80',curva:'C',sistema:'3F+N',cabo:'25',comp:'25',tensao:'380',kw:'',destino:'UPS-01',entrada:'Entrada'},
+    {origem:'UPS-01',saida:'Saída',disj:'63',curva:'C',sistema:'3F+N',cabo:'16',comp:'8',tensao:'380',kw:'',destino:'QD-TI',entrada:'Barramento'},
+    {origem:'QD-TI',saida:'C1',disj:'32',curva:'C',sistema:'1F+N',cabo:'6',comp:'12',tensao:'220',kw:'5',destino:'Rack-01',entrada:'PDU A'},
+    {origem:'QD-TI',saida:'C2',disj:'32',curva:'C',sistema:'1F+N',cabo:'6',comp:'14',tensao:'220',kw:'5',destino:'Rack-02',entrada:'PDU A'},
+    {origem:'QGBT',saida:'C2',disj:'40',curva:'C',sistema:'3F',cabo:'10',comp:'30',tensao:'380',kw:'18',destino:'AC-CPD',entrada:''},
+    {origem:'QGBT',saida:'C3',disj:'63',curva:'C',sistema:'3F+N',cabo:'16',comp:'60',tensao:'380',kw:'',destino:'QD-Força',entrada:'Barramento'},
+    {origem:'QD-Força',saida:'C1',disj:'20',curva:'D',sistema:'3F',cabo:'4',comp:'45',tensao:'380',kw:'5.5',destino:'Bomba-01',entrada:''},
+    {origem:'QD-Força',saida:'C2',disj:'25',curva:'C',sistema:'1F+N',cabo:'2.5',comp:'40',tensao:'220',kw:'3.5',destino:'Tomadas Escritório',entrada:''},
+    {origem:'QGBT',saida:'C4',disj:'32',curva:'C',sistema:'3F+N',cabo:'6',comp:'35',tensao:'380',kw:'',destino:'QD-Ilum',entrada:'Barramento'},
+    {origem:'QD-Ilum',saida:'C1',disj:'16',curva:'B',sistema:'1F+N',cabo:'1.5',comp:'50',tensao:'220',kw:'1.8',destino:'Ilum. Bloco A',entrada:''},
+    {origem:'QD-Ilum',saida:'C2',disj:'16',curva:'B',sistema:'1F+N',cabo:'2.5',comp:'70',tensao:'220',kw:'1.2',destino:'Ilum. Externa',entrada:''}
+  ]};
+}
+
+// ===== Cálculos =====
+function calcular(){
+  const cfg=readCfg(), res=new Map(), out=new Map(), inc=new Map();
+  S.lig.forEach((l,i)=>{if(!l.origem||!l.destino)return;(out.get(l.origem)||out.set(l.origem,[]).get(l.origem)).push(i);(inc.get(l.destino)||inc.set(l.destino,[]).get(l.destino)).push(i)});
+  // carga efetiva: própria ou soma a jusante (memo, protegido contra ciclos)
+  const memo=new Map(), visiting=new Set();
+  function kwNode(n){
+    if(memo.has(n))return memo.get(n); if(visiting.has(n))return 0; visiting.add(n);
+    let t=0;(out.get(n)||[]).forEach(i=>t+=kwLig(i)); visiting.delete(n); memo.set(n,t); return t;
+  }
+  function kwLig(i){const l=S.lig[i];const k=num(l.kw);return k!=null?k:kwNode(l.destino)}
+  // quando um nó tem mais de uma alimentação (ex.: QTA normal/emergência), cada uma carrega a carga total
+  S.lig.forEach((l,i)=>{
+    const r={i,issues:[]};
+    const kw=kwLig(i), V=num(l.tensao), S_=num(l.cabo), L=num(l.comp), In=num(l.disj);
+    const tri=/^3F/.test(l.sistema); r.kw=kw;
+    if(kw>0&&V){r.ib=kw*1000/((tri?Math.sqrt(3):1)*V*cfg.fp)}
+    if(r.ib!=null&&S_&&L&&V){const dv=(tri?Math.sqrt(3):2)*cfg.rho*L*r.ib/S_; r.dv=dv/V*100}
+    if(S_&&IZ[S_]&&V&&V<=1000){r.iz=IZ[S_][tri?1:0]}
+    if(!l.origem||!l.destino)r.issues.push(['info','Origem ou destino em branco']);
+    if(V&&V>1000){r.mt=true}
+    if(r.ib!=null&&In!=null&&r.ib>In)r.issues.push(['err',`Corrente de projeto ${r.ib.toFixed(1)} A acima do disjuntor ${In} A`]);
+    if(In!=null&&r.iz!=null&&In>r.iz)r.issues.push(['err',`Disjuntor ${In} A acima da capacidade do cabo ${S_} mm² (≈${r.iz} A, B1)`]);
+    if(r.ib!=null&&r.iz!=null&&In==null&&r.ib>r.iz)r.issues.push(['err',`Corrente ${r.ib.toFixed(1)} A acima da capacidade do cabo (≈${r.iz} A)`]);
+    if(r.dv!=null&&r.dv>cfg.dv)r.issues.push(['warn',`Queda de tensão ${r.dv.toFixed(2)}% acima de ${cfg.dv}%`]);
+    if(S_&&!IZ[S_]&&!(V>1000))r.issues.push(['info',`Seção ${S_} mm² fora da tabela de referência`]);
+    if(!V)r.issues.push(['info','Tensão não informada']);
+    if(V&&V<=1000&&!(kw>0))r.issues.push(['info','Sem carga informada a jusante']);
+    r.status=r.issues.some(x=>x[0]==='err')?'err':r.issues.some(x=>x[0]==='warn')?'warn':'ok';
+    res.set(i,r);
+  });
+  // queda acumulada até cada nó (pior caminho, só BT)
+  const acc=new Map(); const vis=new Set();
+  function dvAcc(n){
+    if(acc.has(n))return acc.get(n); if(vis.has(n))return 0; vis.add(n);
+    let best=0;(inc.get(n)||[]).forEach(i=>{const r=res.get(i);if(r.mt)return;best=Math.max(best,dvAcc(S.lig[i].origem)+(r.dv||0))});
+    vis.delete(n);acc.set(n,best);return best;
+  }
+  S.equip.forEach(e=>dvAcc(e.nome));
+  S.lig.forEach((l,i)=>{const a=acc.get(l.destino);const r=res.get(i);if(a>cfg.dvAc&&!r.issues.some(x=>x[1].startsWith('Queda acumulada'))){r.issues.push(['warn',`Queda acumulada até ${l.destino}: ${a.toFixed(2)}% (> ${cfg.dvAc}%)`]);if(r.status==='ok')r.status='warn'}});
+  // ciclos
+  const ciclo=detectaCiclo(out);
+  return{res,acc,out,inc,ciclo,cfg};
+}
+function detectaCiclo(out){
+  const st=new Map();let found=null;
+  function dfs(n,path){if(found)return;st.set(n,1);for(const i of out.get(n)||[]){const d=S.lig[i].destino;if(st.get(d)===1){found=[...path,n,d];return}if(!st.get(d))dfs(d,[...path,n])}st.set(n,2)}
+  for(const e of S.equip)if(!st.get(e.nome))dfs(e.nome,[]);
+  return found;
+}
+
+// ===== Tabelas =====
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function opts(list,v){return list.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}
+function renderLig(calc){
+  const names=S.equip.map(e=>e.nome);
+  let dl=document.getElementById('dlEq'); if(!dl){dl=document.createElement('datalist');dl.id='dlEq';document.body.appendChild(dl)}
+  dl.innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
+  const tb=$('tLig').tBodies[0];
+  tb.innerHTML=S.lig.map((l,i)=>{const r=calc.res.get(i);return`<tr data-i="${i}" class="${r&&r.status!=='ok'?r.status:''}" title="${esc(r?r.issues.map(x=>x[1]).join('\n'):'')}">
+    <td><input list="dlEq" data-k="origem" value="${esc(l.origem)}" style="min-width:110px"></td>
+    <td><input data-k="saida" value="${esc(l.saida)}" style="min-width:50px"></td>
+    <td><input data-k="disj" value="${esc(l.disj)}" inputmode="decimal"></td>
+    <td><select data-k="curva">${opts(CURVAS,l.curva)}</select></td>
+    <td><select data-k="sistema" style="min-width:68px">${opts(SISTEMAS,l.sistema)}</select></td>
+    <td><input data-k="cabo" value="${esc(l.cabo)}" inputmode="decimal" list="dlCabo"></td>
+    <td><input data-k="comp" value="${esc(l.comp)}" inputmode="decimal"></td>
+    <td><input data-k="tensao" value="${esc(l.tensao)}" inputmode="decimal" list="dlV" style="min-width:60px"></td>
+    <td><input data-k="kw" value="${esc(l.kw)}" inputmode="decimal" placeholder="${r&&r.kw?r.kw.toFixed(1):''}"></td>
+    <td><input list="dlEq" data-k="destino" value="${esc(l.destino)}" style="min-width:110px"></td>
+    <td><input data-k="entrada" value="${esc(l.entrada)}"></td>
+    <td><button class="del" data-del="${i}" title="Remover">✕</button></td></tr>`}).join('');
+}
+function renderEq(){
+  const tb=$('tEq').tBodies[0];
+  tb.innerHTML=S.equip.map((e,i)=>`<tr data-i="${i}">
+    <td><input data-k="nome" value="${esc(e.nome)}" style="min-width:130px"></td>
+    <td><select data-k="tipo">${Object.entries(TIPOS).map(([k,v])=>`<option value="${k}"${k===e.tipo?' selected':''}>${v}</option>`).join('')}</select></td>
+    <td><input data-k="tensao" value="${esc(e.tensao)}"></td>
+    <td><input data-k="obs" value="${esc(e.obs)}"></td>
+    <td><button class="del" data-deleq="${i}" title="Remover">✕</button></td></tr>`).join('');
+}
+function renderChk(calc){
+  const items=[];
+  if(calc.ciclo)items.push(['err','Ciclo de alimentação: '+calc.ciclo.join(' → ')]);
+  calc.res.forEach((r,i)=>r.issues.forEach(x=>items.push([x[0],`<b>${esc(S.lig[i].origem||'?')} → ${esc(S.lig[i].destino||'?')}</b>: ${esc(x[1])}`])));
+  const ord={err:0,warn:1,info:2};items.sort((a,b)=>ord[a[0]]-ord[b[0]]);
+  const n=items.filter(x=>x[0]!=='info').length;
+  $('chkCount').textContent=n?`(${n})`:'';
+  const col={err:'var(--err)',warn:'var(--warn)',info:'var(--muted)'},lab={err:'Erro',warn:'Atenção',info:'Info'};
+  $('chkList').innerHTML=items.length?items.map(x=>`<div style="padding:8px 10px;border-left:3px solid ${col[x[0]]};background:var(--panel);margin-bottom:6px;border-radius:4px"><span style="color:${col[x[0]]};font-weight:600;margin-right:6px">${lab[x[0]]}</span>${x[1]}</div>`).join('')
+   :'<p class="hint">Nenhuma pendência encontrada.</p>';
+  $('chkList').insertAdjacentHTML('beforeend','<p class="hint" style="margin-top:12px">Ib = P / (k·V·fp) · ΔV = (2 ou √3)·ρ·L·Ib / S · Iz pela tabela B1 sem fatores de correção. Use como triagem, não como memorial de cálculo.</p>');
+}
+
+// ===== Layout + SVG =====
+const NW=176,NH=62,CW=212,RH=170;
+function layout(calc){
+  const names=S.equip.map(e=>e.nome).filter(n=>calc.out.has(n)||calc.inc.has(n));
+  const lvl=new Map();
+  // nível = maior caminho a partir das raízes (sem ciclos)
+  const roots=names.filter(n=>!calc.inc.has(n));
+  const order=[];const seen=new Set();
+  (function(){const q=[...roots];roots.forEach(r=>lvl.set(r,0));let guard=0;
+    while(q.length&&guard++<10000){const n=q.shift();for(const i of calc.out.get(n)||[]){const d=S.lig[i].destino;const nl=(lvl.get(n)||0)+1;if(!lvl.has(d)||lvl.get(d)<nl){if(nl<names.length+1){lvl.set(d,nl);q.push(d)}}}}})();
+  names.forEach(n=>{if(!lvl.has(n))lvl.set(n,0)});
+  // árvore principal: pai = primeira origem com nível imediatamente acima
+  const parent=new Map();
+  names.forEach(n=>{const ins=(calc.inc.get(n)||[]).map(i=>S.lig[i].origem).filter(o=>lvl.get(o)===lvl.get(n)-1);if(ins.length)parent.set(n,ins[ins.length-1])});
+  const kids=new Map();names.forEach(n=>{const p=parent.get(n);if(p)(kids.get(p)||kids.set(p,[]).get(p)).push(n)});
+  // ordem dos filhos = ordem das ligações
+  kids.forEach((arr,p)=>{const idx=n=>S.lig.findIndex(l=>l.origem===p&&l.destino===n);arr.sort((a,b)=>idx(a)-idx(b))});
+  const pos=new Map();let cursor=0;
+  function place(n){const ks=kids.get(n)||[];if(!ks.length){pos.set(n,{x:cursor++*CW,y:lvl.get(n)*RH});return}
+    ks.forEach(place);const xs=ks.map(k=>pos.get(k).x);pos.set(n,{x:(Math.min(...xs)+Math.max(...xs))/2,y:lvl.get(n)*RH})}
+  const treeRoots=names.filter(n=>!parent.has(n));
+  // raízes que alimentam o mesmo nó ficam lado a lado: posiciona as que têm filhos primeiro
+  treeRoots.sort((a,b)=>(kids.has(b)?1:0)-(kids.has(a)?1:0));
+  treeRoots.forEach(r=>{if(!pos.has(r))place(r)});
+  // raízes sem filhos na árvore (ex.: gerador → QTA): colocar ao lado do destino
+  treeRoots.forEach(r=>{if(!(kids.get(r)||[]).length){const i=(calc.out.get(r)||[])[0];if(i!=null){const d=pos.get(S.lig[i].destino);if(d){pos.set(r,{x:d.x+CW*1.1,y:(lvl.get(S.lig[i].destino)-1)*RH});}}}});
+  resolveOverlap(pos);
+  return{pos,lvl};
+}
+function resolveOverlap(pos){
+  const rows=new Map();pos.forEach((p,n)=>(rows.get(p.y)||rows.set(p.y,[]).get(p.y)).push(n));
+  rows.forEach(ns=>{ns.sort((a,b)=>pos.get(a).x-pos.get(b).x);for(let k=1;k<ns.length;k++){const a=pos.get(ns[k-1]),b=pos.get(ns[k]);if(b.x-a.x<NW+24)b.x=a.x+NW+24}});
+}
+
+const SVGNS='http://www.w3.org/2000/svg';
+function sym(tipo){
+  const s='stroke="currentColor" fill="none" stroke-width="1.6"';
+  switch(tipo){
+    case'rede':return`<g ${s}><path d="M6 30 L20 6 L34 30 Z"/><path d="M14 22h12M20 6v-4"/></g>`;
+    case'transformador':return`<g ${s}><circle cx="20" cy="13" r="9"/><circle cx="20" cy="26" r="9"/></g>`;
+    case'gerador':return`<g ${s}><circle cx="20" cy="19" r="14"/><text x="20" y="18" font-size="11" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">G</text><path d="M13 25q3.5-4 7 0t7 0"/></g>`;
+    case'ats':return`<g ${s}><path d="M8 6v10M32 6v10M20 32v-10"/><path d="M20 22L9 15" stroke-width="2"/><circle cx="8" cy="16" r="1.8" fill="currentColor"/><circle cx="32" cy="16" r="1.8" fill="currentColor"/><circle cx="20" cy="22" r="1.8" fill="currentColor"/></g>`;
+    case'quadro':return`<g ${s}><rect x="4" y="5" width="32" height="28" rx="2"/><path d="M8 14h24" stroke-width="3"/><path d="M12 14v12M20 14v12M28 14v12"/></g>`;
+    case'ups':return`<g ${s}><rect x="4" y="5" width="32" height="28" rx="2"/><path d="M4 33L36 5"/><path d="M8 13q2.5-3 5 0t5 0"/><path d="M23 26h9M23 29h3M27 29h2M31 29h1"/></g>`;
+    case'retificador':return`<g ${s}><rect x="4" y="5" width="32" height="28" rx="2"/><path d="M4 33L36 5"/><path d="M8 13q2.5-3 5 0t5 0"/><path d="M23 25h9M23 28h9" stroke-dasharray="2 1.5"/></g>`;
+    case'motor':return`<g ${s}><circle cx="20" cy="19" r="14"/><text x="20" y="24" font-size="14" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">M</text></g>`;
+    case'iluminacao':return`<g ${s}><circle cx="20" cy="19" r="12"/><path d="M11.5 10.5l17 17M28.5 10.5l-17 17"/></g>`;
+    case'tomada':return`<g ${s}><path d="M8 26a12 12 0 0 1 24 0Z"/><path d="M15 26v6M25 26v6M20 14V6"/></g>`;
+    case'rack':return`<g ${s}><rect x="9" y="4" width="22" height="30" rx="1.5"/><path d="M12 10h16M12 16h16M12 22h16M12 28h16"/><circle cx="26" cy="10" r=".8" fill="currentColor"/></g>`;
+    case'hvac':return`<g ${s}><rect x="4" y="9" width="32" height="20" rx="2"/><path d="M20 12v14M14 15l12 8M26 15l-12 8"/></g>`;
+    default:return`<g ${s}><path d="M20 2v6l-6 3 12 5-12 5 12 5-6 3v6"/></g>`;
+  }
+}
+function corTensao(V){if(!V)return'var(--muted)';if(V>1000)return'#8e44ad';if(V>=380)return'#d35400';if(V>=220)return'#2471a3';return'#16a085'}
+function corStatus(st){return st==='err'?'var(--err)':st==='warn'?'var(--warn)':'var(--wire)'}
+function espessura(S_){if(!S_)return 1.6;return Math.min(6,1.4+Math.log2(S_)*0.55)}
+
+let VB={x:0,y:0,w:1000,h:700},BOUNDS=null,DBOUNDS=null;
+function renderSvg(calc){
+  const svg=$('svg');const cfg=calc.cfg;
+  const {pos}=layout(calc);
+  $('empty').style.display=S.lig.length?'none':'grid';
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  pos.forEach(p=>{minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);maxX=Math.max(maxX,p.x+NW);maxY=Math.max(maxY,p.y+NH)});
+  if(!pos.size){minX=minY=0;maxX=800;maxY=500}
+  let edges='',labels='',nodes='';
+  // agrupa por origem para desenhar barramento horizontal compartilhado
+  const busDrawn=new Set();
+  S.lig.forEach((l,i)=>{
+    const a=pos.get(l.origem),b=pos.get(l.destino);if(!a||!b)return;
+    const r=calc.res.get(i);const V=num(l.tensao);
+    const color=cfg.cor==='tensao'?corTensao(V):corStatus(r.status);
+    const w=espessura(num(l.cabo));
+    const ins=(calc.inc.get(l.destino)||[]).filter(j=>{const o=pos.get(S.lig[j].origem);return o&&o.y<b.y});const k=ins.indexOf(i),nIn=ins.length;
+    const ax=a.x+NW/2,ay=a.y+NH,bx=nIn>1&&k>=0?b.x+NW*(k+1)/(nIn+1):b.x+NW/2,by=b.y;const left=nIn>1&&k>=0&&k<nIn/2-0.01;
+    let d;
+    if(b.y>a.y){const my=ay+(RH-NH)*0.32;d=`M${ax},${ay} V${my} H${bx} V${by}`}
+    else{ // mesmo nível ou acima: entra pela lateral
+      const side=bx>ax?1:-1;const sx=a.x+(side>0?NW:0),sy=a.y+NH/2,ex=b.x+(side>0?0:NW),ey=b.y+NH/2;const mx=(sx+ex)/2;d=`M${sx},${sy} H${mx} V${ey} H${ex}`}
+    edges+=`<path d="${d}" fill="none" stroke="${color}" stroke-width="${w.toFixed(2)}" stroke-linejoin="round" ${l.sistema==='1F+N'||l.sistema==='2F'?'':''}/>`;
+    if(b.y>a.y){
+      // disjuntor no ramal de chegada
+      const cy=by-(RH-NH)*0.38;
+      if(num(l.disj)!=null){edges+=`<g transform="translate(${bx},${cy})"><rect x="-8" y="-8" width="16" height="16" fill="var(--node)" stroke="${color}" stroke-width="1.6"/><path d="M-5 -5L5 5M5 -5L-5 5" stroke="${color}" stroke-width="1.4"/></g>`}
+      // marcas de condutores (traços)
+      const nC=({'1F+N':2,'2F':2,'3F':3,'3F+N':4})[l.sistema]||0;const ty=by-(RH-NH)*0.16;
+      for(let k=0;k<nC;k++){const yy=ty-4+k*3.2;edges+=`<path d="M${bx-5},${yy+3} L${bx+5},${yy-3}" stroke="${color}" stroke-width="1.2"/>`}
+      if(cfg.rot!=='none'){
+        const L1=[l.saida,num(l.disj)!=null?`${l.curva&&l.curva!=='—'?l.curva:''}${l.disj}A`:''].filter(Boolean).join(' · ');
+        const L2=[l.sistema,l.cabo?`${l.cabo} mm²`:'',l.comp?`${l.comp} m`:''].filter(Boolean).join(' · ');
+        const L3=[r.kw>0?`${r.kw.toFixed(1)} kW`:'',r.ib!=null?`${r.ib.toFixed(1)} A`:'',r.dv!=null?`ΔV ${r.dv.toFixed(2)}%`:''].filter(Boolean).join(' · ');
+        const lines=cfg.rot==='short'?[L1,L2].filter(Boolean):[L1,L2,L3].filter(Boolean);
+        const lx=left?bx-13:bx+13,ly=cy-6;
+        labels+=`<g font-size="10.5" class="mono" fill="var(--ink)" text-anchor="${left?'end':'start'}">`+lines.map((t,k)=>`<text x="${lx}" y="${ly+k*12.5}" ${k===2?`fill="${r.status==='ok'?'var(--muted)':corStatus(r.status)}"`:''}>${esc(t)}</text>`).join('')+`</g>`;
+      }
+    }
+  });
+  pos.forEach((p,n)=>{
+    const e=eqByName(n)||{tipo:'carga',tensao:'',obs:''};
+    const ac=calc.acc.get(n);
+    const sub=[e.tensao,e.obs].filter(Boolean).join(' · ');
+    nodes+=`<g transform="translate(${p.x},${p.y})" class="node" data-n="${esc(n)}">
+      <rect width="${NW}" height="${NH}" rx="6" fill="var(--node)" stroke="var(--ink)" stroke-opacity=".55" stroke-width="1.2"/>
+      <g transform="translate(8,${(NH-38)/2})" color="var(--ink)">${sym(e.tipo)}</g>
+      <text x="54" y="22" font-size="13" font-weight="700" fill="var(--ink)">${esc(trunc(n,17))}</text>
+      <text x="54" y="37" font-size="10.5" fill="var(--muted)">${esc(trunc(sub||TIPOS[e.tipo]||'',24))}</text>
+      ${ac>0?`<text x="54" y="51" font-size="10" class="mono" fill="${ac>cfg.dvAc?'var(--warn)':'var(--muted)'}">ΔV acum. ${ac.toFixed(2)}%</text>`:''}
+    </g>`;
+  });
+  const pad=60, tx=minX-pad, ty=minY-pad-40;
+  BOUNDS={x:tx,y:ty,w:(maxX-minX)+pad*2+120,h:(maxY-minY)+pad*2+40};
+  DBOUNDS={x:minX-24,y:minY-24,w:(maxX-minX)+48+110,h:(maxY-minY)+48};
+  const title=`<g id="dtitle"><text x="${minX}" y="${minY-50}" font-size="16" font-weight="700" fill="var(--ink)">${esc(cfg.titulo)}</text><text x="${minX}" y="${minY-34}" font-size="10.5" fill="var(--muted)">${S.lig.length} ligações · ${pos.size} equipamentos · gerado em ${new Date().toLocaleDateString('pt-BR')}</text></g>`;
+  svg.innerHTML=`<g id="world">${title}${edges}${nodes}${labels}</g>`;
+  applyVB();
+  renderLegend(cfg);
+}
+const trunc=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
+function renderLegend(cfg){
+  const it=cfg.cor==='tensao'?[['#8e44ad','MT (>1 kV)'],['#d35400','380 V+'],['#2471a3','220 V'],['#16a085','<220 V / CC']]:[['var(--wire)','OK'],['var(--warn)','Atenção'],['var(--err)','Erro']];
+  $('legend').innerHTML=it.map(([c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('')+`<span>▢✕ disjuntor · traços = nº de condutores · espessura ∝ seção</span>`;
+}
+
+// ===== Pan / zoom =====
+function applyVB(){$('svg').setAttribute('viewBox',`${VB.x} ${VB.y} ${VB.w} ${VB.h}`)}
+function fit(){if(!BOUNDS)return;const r=$('stage').getBoundingClientRect();const ar=r.width/r.height;let {x,y,w,h}=BOUNDS;if(w/h>ar){const nh=w/ar;y-=(nh-h)/2;h=nh}else{const nw=h*ar;x-=(nw-w)/2;w=nw}VB={x,y,w,h};applyVB()}
+function zoom(f,cx,cy){const r=$('stage').getBoundingClientRect();cx=cx??r.width/2;cy=cy??r.height/2;const px=VB.x+cx/r.width*VB.w,py=VB.y+cy/r.height*VB.h;VB.w*=f;VB.h*=f;VB.x=px-cx/r.width*VB.w;VB.y=py-cy/r.height*VB.h;applyVB()}
+(function(){const st=$('stage');let drag=null;
+  st.addEventListener('wheel',e=>{e.preventDefault();const r=st.getBoundingClientRect();zoom(e.deltaY>0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+  st.addEventListener('pointerdown',e=>{if(e.target.closest('.btn,.legend'))return;drag={x:e.clientX,y:e.clientY,vx:VB.x,vy:VB.y};st.classList.add('drag');st.setPointerCapture(e.pointerId)});
+  st.addEventListener('pointermove',e=>{if(!drag)return;const r=st.getBoundingClientRect();VB.x=drag.vx-(e.clientX-drag.x)/r.width*VB.w;VB.y=drag.vy-(e.clientY-drag.y)/r.height*VB.h;applyVB()});
+  const end=()=>{drag=null;st.classList.remove('drag')};st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end);
+  $('zIn').onclick=()=>zoom(1/1.25);$('zOut').onclick=()=>zoom(1.25);$('zFit').onclick=fit;
+})();
+
+// ===== Ciclo de render =====
+let firstFit=true;
+function render(opts={}){
+  syncEquip();
+  const calc=calcular();
+  if(!opts.keepLig)renderLig(calc);else updateRowStatus(calc);
+  if(!opts.keepEq)renderEq();
+  renderChk(calc);renderSvg(calc);
+  if(firstFit||opts.fit){fit();firstFit=false}
+  save();
+}
+function updateRowStatus(calc){[...$('tLig').tBodies[0].rows].forEach(tr=>{const r=calc.res.get(+tr.dataset.i);tr.className=r&&r.status!=='ok'?r.status:'';tr.title=r?r.issues.map(x=>x[1]).join('\n'):'';const kw=tr.querySelector('[data-k=kw]');if(kw&&r)kw.placeholder=r.kw?r.kw.toFixed(1):''})}
+let tmr;const later=(o)=>{clearTimeout(tmr);tmr=setTimeout(()=>render(o),220)};
+
+$('tLig').addEventListener('input',e=>{const el=e.target;const tr=el.closest('tr');if(!tr||!el.dataset.k)return;S.lig[+tr.dataset.i][el.dataset.k]=el.value;later({keepLig:true})});
+$('tLig').addEventListener('change',e=>{if(e.target.dataset.k==='origem'||e.target.dataset.k==='destino')render({keepLig:true})});
+$('tLig').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){S.lig.splice(+d,1);render()}});
+$('tEq').addEventListener('input',e=>{const el=e.target;const tr=el.closest('tr');if(!tr||!el.dataset.k)return;const eq=S.equip[+tr.dataset.i];
+  if(el.dataset.k==='nome'){const old=eq.nome;S.lig.forEach(l=>{if(l.origem===old)l.origem=el.value;if(l.destino===old)l.destino=el.value})}
+  eq[el.dataset.k]=el.value;later({keepEq:true})});
+$('tEq').addEventListener('click',e=>{const d=e.target.dataset.deleq;if(d!=null){const n=S.equip[+d].nome;if(S.lig.some(l=>l.origem===n||l.destino===n)){toast('Equipamento em uso nas ligações');return}S.equip.splice(+d,1);render()}});
+$('bAddLig').onclick=()=>{const last=S.lig[S.lig.length-1];S.lig.push({origem:last?last.origem:'',saida:'',disj:'',curva:'C',sistema:'1F+N',cabo:'2.5',comp:'',tensao:last?last.tensao:'220',kw:'',destino:'',entrada:''});render();const rows=$('tLig').tBodies[0].rows;rows[rows.length-1]?.querySelector('[data-k=destino]')?.focus()};
+$('bAddEq').onclick=()=>{let k=1;while(eqByName('Novo-'+k))k++;S.equip.push({nome:'Novo-'+k,tipo:'quadro',tensao:'',obs:''});render()};
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t.dataset.t))});
+['cFp','cRho','cDv','cDvAc','cTitulo','cRot','cCor'].forEach(id=>$(id).addEventListener('input',()=>later({keepLig:true,keepEq:true})));
+$('bExemplo').onclick=()=>{exemplo();render({fit:true});toast('Exemplo carregado')};
+const conf={pend:false};
+$('bLimpar').onclick=e=>{if(!conf.pend){conf.pend=true;e.target.textContent='Confirmar limpeza?';setTimeout(()=>{conf.pend=false;e.target.textContent='Limpar'},3000);return}conf.pend=false;e.target.textContent='Limpar';S={equip:[],lig:[]};render({fit:true})};
+
+// datalists auxiliares
+document.body.insertAdjacentHTML('beforeend',`<datalist id="dlCabo">${Object.keys(IZ).map(k=>`<option value="${k}">`).join('')}</datalist><datalist id="dlV">${[12,24,48,127,220,380,440,480,690,4160,13800].map(v=>`<option value="${v}">`).join('')}</datalist>`);
+
+// ===== Import / export =====
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),2200)}
+const CSVCOLS=['origem','saida','disj','curva','sistema','cabo','comp','tensao','kw','destino','entrada'];
+function toCSV(){return[CSVCOLS.join(';'),...S.lig.map(l=>CSVCOLS.map(k=>`"${String(l[k]??'').replace(/"/g,'""')}"`).join(';'))].join('\n')}
+function fromCSV(t){const lines=t.replace(/\r/g,'').split('\n').filter(x=>x.trim());const sep=lines[0].includes(';')?';':',';const parse=s=>{const out=[];let cur='',q=false;for(let i=0;i<s.length;i++){const c=s[i];if(q){if(c==='"'&&s[i+1]==='"'){cur+='"';i++}else if(c==='"')q=false;else cur+=c}else if(c==='"')q=true;else if(c===sep){out.push(cur);cur=''}else cur+=c}out.push(cur);return out};
+  const head=parse(lines[0]).map(h=>h.trim().toLowerCase());return lines.slice(1).map(L=>{const v=parse(L);const o={};CSVCOLS.forEach(k=>{const j=head.indexOf(k);o[k]=j>=0?v[j]:''});if(!o.curva)o.curva='C';if(!o.sistema)o.sistema='1F+N';return o})}
+function applyData(d,merge){
+  const eq=(d.equipamentos||d.equip||[]).map(e=>({nome:String(e.nome||'').trim(),tipo:TIPOS[e.tipo]?e.tipo:guessTipo(String(e.nome||'')),tensao:e.tensao||'',obs:e.obs||''})).filter(e=>e.nome);
+  const lig=(d.ligacoes||d.lig||[]).map(l=>{const o={};CSVCOLS.forEach(k=>o[k]=l[k]==null?'':String(l[k]));if(!CURVAS.includes(o.curva))o.curva='C';if(!SISTEMAS.includes(o.sistema))o.sistema='3F+N';return o});
+  if(!merge)S={equip:[],lig:[]};
+  eq.forEach(e=>{const x=eqByName(e.nome);if(x)Object.assign(x,e);else S.equip.push(e)});S.lig.push(...lig);
+  render({fit:true});return lig.length;
+}
+$('fImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();try{if(/^\s*[{[]/.test(t)){const d=JSON.parse(t);const s=d.S||d;if(d.folha){const{logo,...rest}=d.folha;Object.assign(F,rest);fSave()}applyData(Array.isArray(s)?{ligacoes:s}:s,false);if(d.cfg)writeCfg(d.cfg)}else{applyData({ligacoes:fromCSV(t)},false)}toast('Importado: '+f.name)}catch(err){toast('Arquivo inválido: '+err.message)}e.target.value=''};
+function exportJSON(){return JSON.stringify({formato:'gerador-diagrama-eletrico/1',cfg:readCfg(),equipamentos:S.equip,ligacoes:S.lig,folha:Object.assign({},F,{logo:F.logo?'(omitido)':''})},null,2)}
+function svgString(){
+  const svg=$('svg').cloneNode(true);const b=BOUNDS;svg.setAttribute('viewBox',`${b.x} ${b.y} ${b.w} ${b.h}`);svg.setAttribute('width',b.w);svg.setAttribute('height',b.h);
+  const cs=getComputedStyle(document.documentElement);let s=new XMLSerializer().serializeToString(svg);
+  s=s.replace(/var\(--([a-z-]+)\)/g,(m,v)=>cs.getPropertyValue('--'+v).trim()||'#000');
+  const bg=cs.getPropertyValue('--bg').trim();
+  return s.replace('<g id="world">',`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="${bg}"/><style>.mono{font-family:Consolas,monospace}text{font-family:Segoe UI,Arial,sans-serif}</style><g id="world">`);
+}
+let DL=null;try{window.claude&&window.claude.use&&window.claude.use('downloads').then(d=>DL=d).catch(()=>{})}catch(e){}
+async function baixar(nome,conteudo,tipo){
+  const blob=conteudo instanceof Blob?conteudo:new Blob([conteudo],{type:tipo});
+  if(DL){try{await DL.save({filename:nome,data:blob});toast('Arquivo salvo: '+nome)}catch(e){toast('Download cancelado ou recusado')}return}
+  try{const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}catch(e){toast('Download bloqueado aqui — use Copiar')}
+}
+async function copiar(t){try{await navigator.clipboard.writeText(t);toast('Copiado')}catch(e){toast('Cópia bloqueada pelo navegador')}}
+const fname=()=>($('cTitulo').value||'diagrama').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w-]+/g,'-').toLowerCase();
+$('bExport').onclick=e=>{const m=$('menu');const r=e.target.getBoundingClientRect();m.style.display='block';m.style.top=r.bottom+4+'px';m.style.left=Math.min(r.left,innerWidth-200)+'px';e.stopPropagation()};
+document.addEventListener('click',()=>$('menu').style.display='none');
+$('menu').onclick=e=>{const x=e.target.dataset.x;if(!x)return;
+  if(x==='json')baixar(fname()+'.json',exportJSON(),'application/json');
+  if(x==='csv')baixar(fname()+'.csv','﻿'+toCSV(),'text/csv');
+  if(x==='svg')baixar(fname()+'.svg',svgString(),'image/svg+xml');
+  if(x==='cjson')copiar(exportJSON());
+  if(x==='pdf')abrirFolha();
+  if(x==='csvg')copiar(svgString());
+  if(x==='png'){const s=svgString(),img=new Image(),sc=2;img.onload=()=>{const c=document.createElement('canvas');c.width=BOUNDS.w*sc;c.height=BOUNDS.h*sc;const g=c.getContext('2d');g.scale(sc,sc);g.drawImage(img,0,0);try{c.toBlob(b=>b?baixar(fname()+'.png',b):toast('Falha ao gerar PNG'),'image/png')}catch(err){toast('PNG bloqueado aqui — use SVG')}};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)}
+};
+
+// ===== IA =====
+// --- imagens para a IA ---
+let IMGS=[];
+function reduzir(file){return new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{const M=1600,k=Math.min(1,M/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);ok({nome:file.name||'colada.png',url:c.toDataURL('image/jpeg',0.88)})};img.onerror=()=>ko(new Error('imagem inválida'));img.src=r.result};r.onerror=()=>ko(r.error);r.readAsDataURL(file)})}
+async function addImgs(files){const fs=[...files].filter(f=>f.type&&f.type.startsWith('image/'));if(!fs.length)return;for(const f of fs){try{if(IMGS.length>=6){toast('Máximo de 6 imagens');break}IMGS.push(await reduzir(f))}catch(e){toast('Não consegui ler '+(f.name||'a imagem'))}}renderThumbs();toast(fs.length>1?fs.length+' imagens anexadas':'Imagem anexada')}
+function renderThumbs(){const box=$('iaThumbs');box.innerHTML='';IMGS.forEach((im,i)=>{const d=document.createElement('div');d.className='th';const img=document.createElement('img');img.src=im.url;const b=document.createElement('button');b.textContent='✕';b.title='Remover';b.onclick=()=>{IMGS.splice(i,1);renderThumbs()};const sp=document.createElement('span');sp.textContent=im.nome;d.append(img,b,sp);box.appendChild(d)})}
+$('iaFiles').onchange=e=>{addImgs(e.target.files);e.target.value=''};
+const dz=$('iaDrop');['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>addImgs(e.dataTransfer.files));
+document.addEventListener('paste',e=>{const items=[...(e.clipboardData?.items||[])].filter(it=>it.kind==='file'&&it.type.startsWith('image/'));if(!items.length)return;e.preventDefault();document.querySelector('.tab[data-t=ia]').click();addImgs(items.map(it=>it.getAsFile()).filter(Boolean))});
+function promptIA(){
+  return `Você converte descrições de instalações elétricas em JSON para um gerador de diagrama unifilar.
+Responda SOMENTE com JSON válido, sem texto extra, no formato:
+{"equipamentos":[{"nome":"","tipo":"","tensao":"","obs":""}],
+ "ligacoes":[{"origem":"","saida":"","disj":"","curva":"","sistema":"","cabo":"","comp":"","tensao":"","kw":"","destino":"","entrada":""}]}
+Regras:
+- tipo ∈ ${Object.keys(TIPOS).join(', ')}
+- sistema ∈ 1F+N, 2F, 3F, 3F+N ; curva ∈ B, C, D, —
+- disj em ampères, cabo em mm² (número), comp em metros, tensao em volts (número, de linha no trifásico), kw em kW
+- deixe kw vazio em ligações que alimentam quadros (a carga é somada a jusante)
+- cada ligação vai de quem alimenta (origem) para quem é alimentado (destino); use os mesmos nomes em equipamentos e ligações
+- não invente valores que não foram informados: deixe ""
+
+${IMGS.length?`Há ${IMGS.length} imagem(ns) anexa(s) (diagrama unifilar, quadro de cargas, etiqueta de painel, foto ou croqui). Leia cada circuito/alimentador visível: origem, identificação do circuito, disjuntor e curva, número de fases, seção do cabo, tensão, carga e destino. Se um valor estiver ilegível, deixe "". Não deduza comprimentos que não estejam escritos.
+`:''}
+Descrição complementar:
+${$('iaDesc').value.trim()||'(nenhuma)'}`;
+}
+function extrairJSON(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('JSON não encontrado na resposta');return JSON.parse(t.slice(a,b+1))}
+$('bIaPrompt').onclick=()=>{if(!$('iaDesc').value.trim()&&!IMGS.length){toast('Descreva a instalação ou anexe uma imagem');return}copiar(promptIA());if(IMGS.length)setTimeout(()=>toast('Prompt copiado — anexe as imagens manualmente no chat da IA'),2300)};
+$('bIaAplicar').onclick=()=>{try{const n=applyData(extrairJSON($('iaPaste').value),$('iaMerge').checked);toast(n+' ligações aplicadas')}catch(e){toast('Erro: '+e.message)}};
+$('bIaGerar').onclick=async()=>{
+  const st=$('iaStatus');if(!$('iaDesc').value.trim()&&!IMGS.length){toast('Descreva a instalação ou anexe uma imagem');return}
+  const modelo=IMGS.length?$('iaModelV').value:$('iaModel').value;
+  st.textContent=IMGS.length?`Enviando ${IMGS.length} imagem(ns) para ${modelo}… pode levar um minuto.`:'Consultando o modelo…';
+  try{
+    const r=await fetch($('iaUrl').value,{method:'POST',headers:{'Content-Type':'application/json',...($('iaKey').value?{Authorization:'Bearer '+$('iaKey').value}:{})},body:JSON.stringify({model:modelo,stream:false,format:'json',messages:[{role:'user',content:promptIA(),...(IMGS.length?{images:IMGS.map(im=>im.url.split(',')[1])}:{})}]})});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json();const txt=j.message?.content??j.choices?.[0]?.message?.content??JSON.stringify(j);
+    $('iaPaste').value=txt;const n=applyData(extrairJSON(txt),$('iaMerge').checked);st.textContent=`Pronto: ${n} ligações geradas. Revise os valores antes de usar.`;
+  }catch(e){st.innerHTML=`Não foi possível chamar o provedor daqui (${esc(e.message)}). Este ambiente bloqueia chamadas a outros sites; hospedado no seu servidor funciona. Alternativa: <b>Copiar prompt</b>, rode em qualquer chat de IA e cole a resposta em "Colar resposta JSON".`}
+};
+
+// ===== Folha de engenharia / PDF =====
+const FMT={A4:[297,210],A3:[420,297],A2:[594,420],A1:[841,594],A0:[1189,841]};
+const DPI={A4:300,A3:300,A2:200,A1:150,A0:110};
+const PRINT={ink:'#111111',muted:'#555555',node:'#ffffff',wire:'#222222',err:'#c0392b',warn:'#b07800',ok:'#2f7d4f',bg:'#ffffff',line:'#999999',grid:'#eeeeee',accent:'#d97a06'};
+const hoje=()=>new Date().toLocaleDateString('pt-BR');
+let F={fmt:'A3',orient:'L',empresa:'FORESEA',subtitulo:'',titulo:'',projeto:'',area:'',numero:'DE-ELE-001',rev:'0',escala:'S/E',desenhista:'',verificado:'',aprovado:'',data:hoje(),
+  notas:'1. Diagrama gerado a partir do de-para de circuitos.\n2. Dimensionamento indicativo (NBR 5410, método B1, sem fatores de correção). Verificar em projeto.\n3. Seções em mm², comprimentos em metros.',
+  revisoes:'0;'+hoje()+';Emissão inicial;;',logo:'',lista:true,cores:'cor',zonas:true,legenda:true};
+const FKEYS=['fmt','orient','empresa','subtitulo','titulo','projeto','area','numero','rev','escala','desenhista','verificado','aprovado','data','notas','revisoes','lista','cores','zonas','legenda'];
+function fLoad(){try{const d=JSON.parse(localStorage.getItem('gde.folha')||'null');if(d)Object.assign(F,d)}catch(e){}}
+function fSave(){try{localStorage.setItem('gde.folha',JSON.stringify(F))}catch(e){}}
+const xe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function wrap(t,maxW,fs){const cw=fs*0.52,n=Math.max(4,Math.floor(maxW/cw)),out=[];String(t||'').split('\n').forEach(p=>{let line='';p.split(/\s+/).forEach(w=>{if((line+' '+w).trim().length>n){if(line)out.push(line);line=w}else line=(line+' '+w).trim()});out.push(line)});return out}
+
+function diagramMarkup(){
+  // diagrama atual sem o título, com cores de impressão
+  let s=$('svg').querySelector('#world').innerHTML.replace(/<g id="dtitle">[\s\S]*?<\/g>/,'');
+  s=s.replace(/var\(--([a-z-]+)\)/g,(m,v)=>PRINT[v]||'#000');
+  if(F.cores==='pb')s=s.replace(/#(?:[0-9a-fA-F]{6})\b/g,c=>['#ffffff','#555555'].includes(c.toLowerCase())?c:'#111111');
+  return s.replace(/class="mono"/g,'font-family="Consolas, monospace"');
+}
+function pageSize(){let [w,h]=FMT[F.fmt]||FMT.A3;if(F.orient==='P')[w,h]=[h,w];return[w,h]}
+
+function frame(W,H){
+  const ML=20,M=10,x0=ML,y0=M,x1=W-M,y1=H-M,z=F.zonas?5:0;let g=`<rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" fill="none" stroke="#111" stroke-width=".7"/>`;
+  if(F.zonas){
+    g+=`<rect x="${x0+z}" y="${y0+z}" width="${x1-x0-2*z}" height="${y1-y0-2*z}" fill="none" stroke="#111" stroke-width=".35"/>`;
+    const nc=Math.max(4,Math.round((x1-x0)/50)),nr=Math.max(3,Math.round((y1-y0)/50)),cw=(x1-x0)/nc,rh=(y1-y0)/nr;
+    for(let i=0;i<nc;i++){const cx=x0+cw*(i+.5);[y0+z/2,y1-z/2].forEach(yy=>g+=`<text x="${cx}" y="${yy+1.1}" font-size="3" text-anchor="middle">${i+1}</text>`);if(i)[[y0,y0+z],[y1-z,y1]].forEach(([a,b])=>g+=`<line x1="${x0+cw*i}" y1="${a}" x2="${x0+cw*i}" y2="${b}" stroke="#111" stroke-width=".25"/>`)}
+    for(let j=0;j<nr;j++){const cy=y0+rh*(j+.5);[x0+z/2,x1-z/2].forEach(xx=>g+=`<text x="${xx}" y="${cy+1.1}" font-size="3" text-anchor="middle">${String.fromCharCode(65+j)}</text>`);if(j)[[x0,x0+z],[x1-z,x1]].forEach(([a,b])=>g+=`<line x1="${a}" y1="${y0+rh*j}" x2="${b}" y2="${y0+rh*j}" stroke="#111" stroke-width=".25"/>`)}
+  }
+  // marca de centro e de dobra
+  g+=`<path d="M${(x0+x1)/2} ${y0-4}v4M${(x0+x1)/2} ${y1}v4M${x0-4} ${(y0+y1)/2}h4M${x1} ${(y0+y1)/2}h4" stroke="#111" stroke-width=".35"/>`;
+  return{g,ix0:x0+z,iy0:y0+z,ix1:x1-z,iy1:y1-z};
+}
+function cell(x,y,w,h,label,val,fs=3.2,bold=true,anchor='start'){
+  let t=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#111" stroke-width=".35"/>`;
+  if(label)t+=`<text x="${x+1.2}" y="${y+2.6}" font-size="1.9" fill="#555">${xe(label)}</text>`;
+  if(val!=null&&val!==''){const lines=wrap(val,w-2.4,fs).slice(0,Math.max(1,Math.floor((h-(label?3:1))/(fs*1.15))));const ty=label?y+3+(h-3)/2-((lines.length-1)*fs*1.15)/2+fs*.35:y+h/2-((lines.length-1)*fs*1.15)/2+fs*.35;
+    t+=lines.map((L,k)=>`<text x="${anchor==='middle'?x+w/2:x+1.2}" y="${ty+k*fs*1.15}" font-size="${fs}" ${bold?'font-weight="700"':''} text-anchor="${anchor}">${xe(L)}</text>`).join('')}
+  return t;
+}
+function carimbo(x,y,folha,total,tituloPag){
+  const W=180;let g='';
+  // linha 1: logo + empresa
+  g+=`<rect x="${x}" y="${y}" width="40" height="14" fill="none" stroke="#111" stroke-width=".35"/>`;
+  if(F.logo)g+=`<image href="${F.logo}" x="${x+2}" y="${y+1.5}" width="36" height="11" preserveAspectRatio="xMidYMid meet"/>`;
+  else g+=`<text x="${x+20}" y="${y+8.2}" font-size="3" text-anchor="middle" fill="#999">LOGO</text>`;
+  g+=`<rect x="${x+40}" y="${y}" width="140" height="14" fill="none" stroke="#111" stroke-width=".35"/><text x="${x+43}" y="${y+7}" font-size="5" font-weight="800">${xe(F.empresa)}</text><text x="${x+43}" y="${y+11.5}" font-size="2.6" fill="#333">${xe(F.subtitulo)}</text>`;
+  g+=cell(x,y+14,W,12,'TÍTULO',tituloPag,3.6);
+  g+=cell(x,y+26,100,8,'PROJETO',F.projeto,2.8)+cell(x+100,y+26,80,8,'ÁREA / UNIDADE',F.area,2.8);
+  g+=cell(x,y+34,70,8,'DESENHO Nº',F.numero,3.4)+cell(x+70,y+34,20,8,'REV.',F.rev,3.4,true,'middle')+cell(x+90,y+34,30,8,'ESCALA',F.escala,3,true,'middle')+cell(x+120,y+34,25,8,'FORMATO',F.fmt,3,true,'middle')+cell(x+145,y+34,35,8,'FOLHA',`${folha} / ${total}`,3,true,'middle');
+  g+=cell(x,y+42,45,8,'DESENHISTA',F.desenhista,2.6,false)+cell(x+45,y+42,45,8,'VERIFICADO',F.verificado,2.6,false)+cell(x+90,y+42,45,8,'APROVADO',F.aprovado,2.6,false)+cell(x+135,y+42,45,8,'DATA',F.data,2.6,false,'middle');
+  g+=`<rect x="${x}" y="${y}" width="${W}" height="50" fill="none" stroke="#111" stroke-width=".7"/>`;
+  return g;
+}
+function revisoes(x,yBottom){
+  const rows=String(F.revisoes||'').split('\n').map(l=>l.split(';')).filter(r=>r.join('').trim());
+  const cols=[['REV',12],['DATA',24],['DESCRIÇÃO',104],['POR',20],['APROV.',20]],rh=5;
+  const h=rh*(rows.length+1);const y=yBottom-h;let g='';
+  rows.slice().reverse().forEach((r,k)=>{let cx=x;cols.forEach(([n,w],c)=>{g+=cell(cx,y+k*rh,w,rh,null,r[c]||'',2.4,false,c===2?'start':'middle');cx+=w})});
+  let cx=x;cols.forEach(([n,w])=>{g+=`<rect x="${cx}" y="${yBottom-rh}" width="${w}" height="${rh}" fill="#eee" stroke="#111" stroke-width=".35"/><text x="${cx+w/2}" y="${yBottom-rh+3.3}" font-size="2.2" font-weight="700" text-anchor="middle">${n}</text>`;cx+=w});
+  return{g,h};
+}
+function notasBox(x,y,w,h){
+  if(h<12)return'';let g=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#111" stroke-width=".35"/><text x="${x+2}" y="${y+4.5}" font-size="3" font-weight="700">NOTAS</text>`;
+  const L=wrap(F.notas,w-4,2.6),max=Math.floor((h-8)/3.2);L.slice(0,max).forEach((t,k)=>g+=`<text x="${x+2}" y="${y+9+k*3.2}" font-size="2.6">${xe(t)}</text>`);return g;
+}
+function legendaBox(x,y,w,h){
+  const used=[...new Set(S.equip.filter(e=>S.lig.some(l=>l.origem===e.nome||l.destino===e.nome)).map(e=>e.tipo))];
+  if(h<20||!used.length)return{g:'',h:0};
+  const per=Math.max(1,Math.floor(w/58)),rows=Math.ceil(used.length/per),need=Math.min(h,10+rows*9+12);
+  let g=`<rect x="${x}" y="${y}" width="${w}" height="${need}" fill="none" stroke="#111" stroke-width=".35"/><text x="${x+2}" y="${y+4.5}" font-size="3" font-weight="700">LEGENDA</text>`;
+  used.forEach((t,k)=>{const cx=x+3+(k%per)*(w-4)/per,cy=y+7+Math.floor(k/per)*9;if(cy+8>y+need-11)return;g+=`<g transform="translate(${cx},${cy}) scale(.2)" color="#111">${sym(t)}</g><text x="${cx+10}" y="${cy+5}" font-size="2.5">${xe(TIPOS[t])}</text>`});
+  const ly=y+need-9;g+=`<g transform="translate(${x+3},${ly})"><rect x="0" y="0" width="3.2" height="3.2" fill="#fff" stroke="#111" stroke-width=".3"/><path d="M.6 .6l2 2M2.6 .6l-2 2" stroke="#111" stroke-width=".25"/><text x="5" y="2.6" font-size="2.4">Disjuntor (curva + In)</text>
+    <path d="M48 2.8l2-1.6M49.2 3l2-1.6M50.4 3.2l2-1.6" stroke="#111" stroke-width=".25"/><text x="54" y="2.6" font-size="2.4">Nº de condutores</text>
+    <text x="98" y="2.6" font-size="2.4">${F.cores==='cor'?'Vermelho = erro · âmbar = atenção':'Espessura proporcional à seção'}</text></g>`;
+  return{g,h:need};
+}
+function legendaH(w){const used=new Set(S.equip.filter(e=>S.lig.some(l=>l.origem===e.nome||l.destino===e.nome)).map(e=>e.tipo));if(!used.size)return 0;const per=Math.max(1,Math.floor(w/58));return 10+Math.ceil(used.size/per)*9+12}
+function notasH(w){return F.notas.trim()?9+wrap(F.notas,w-4,2.6).length*3.2+3:0}
+function areas(W,H,fr,kind){
+  const{ix0,iy0,ix1,iy1}=fr,pad=4;
+  const cx=ix1-180,cy=iy1-50;const rv=revisoes(cx,cy);
+  if(W<400){const top=cy-rv.h;return{draw:{x:ix0+pad,y:iy0+pad,w:ix1-ix0-2*pad,h:top-iy0-2*pad},cx,cy,rv,col:{x:ix0,y:top,w:cx-ix0,h:iy1-top},mode:'bottom'}}
+  // bloco lateral com altura natural (legenda + notas) acima das revisões
+  const lg=kind==='diag'&&F.legenda?legendaH(180):0,nt=kind==='diag'?notasH(180):0;
+  const blockTop=cy-rv.h-lg-nt;
+  const A={x:ix0+pad,y:iy0+pad,w:cx-ix0-2*pad,h:iy1-iy0-2*pad};
+  const B={x:ix0+pad,y:iy0+pad,w:ix1-ix0-2*pad,h:blockTop-iy0-2*pad};
+  let use='B';
+  if(kind==='diag'){const b=DBOUNDS||BOUNDS||{w:1,h:1};const sc=r=>Math.min(r.w/b.w,r.h/b.h);use=sc(A)>sc(B)?'A':'B'}
+  else{use=(B.h>120?'B':'A')}
+  return use==='A'?{draw:A,cx,cy,rv,col:{x:cx,y:iy0,w:180,h:cy-rv.h-iy0},mode:'col',lg,nt}:{draw:B,cx,cy,rv,col:{x:cx,y:blockTop,w:180,h:cy-rv.h-blockTop},mode:'stack',lg,nt};
+}
+function sideBlocks(A,kind){
+  const c=A.col;if(c.w<40)return'';
+  if(A.mode==='bottom')return kind==='diag'?notasBox(c.x,c.y,c.w,c.h):'';
+  if(kind!=='diag')return A.mode==='col'?`<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" fill="none" stroke="#111" stroke-width=".35"/>`:'';
+  let g='',y=c.y;
+  if(F.legenda){const L=legendaBox(c.x,y,c.w,A.mode==='col'?c.h*0.55:A.lg);g+=L.g;y+=L.h}
+  const nh=c.y+c.h-y;if(F.notas.trim()||A.mode==='col')g+=notasBox(c.x,y,c.w,nh);return g;
+}
+function listaRows(){
+  const calc=calcular();return S.lig.map((l,i)=>{const r=calc.res.get(i);return[l.origem+(l.saida?' / '+l.saida:''),l.destino,l.disj?(l.curva&&l.curva!=='—'?l.curva:'')+l.disj+' A':'',l.sistema,l.cabo?l.cabo+' mm²':'',l.comp?l.comp+' m':'',l.tensao?l.tensao+' V':'',r.kw>0?r.kw.toFixed(1):'',r.ib!=null?r.ib.toFixed(1):'',r.dv!=null?r.dv.toFixed(2):'',r.status==='err'?'ERRO':r.status==='warn'?'ATENÇÃO':'OK']});
+}
+function paginas(){
+  const[W,H]=pageSize();const fr=frame(W,H);
+  const pages=[{kind:'diag'}];
+  if(F.lista&&S.lig.length){const A=areas(W,H,fr,'lista');const per=Math.max(4,Math.floor((A.draw.h-14)/5.5));const rows=listaRows();for(let k=0;k<rows.length;k+=per)pages.push({kind:'lista',rows:rows.slice(k,k+per)})}
+  return pages;
+}
+function sheetSVG(idx,pxW){
+  const[W,H]=pageSize(),pages=paginas(),p=pages[idx],fr=frame(W,H),A=areas(W,H,fr,p.kind);
+  const titulo=(F.titulo||readCfg().titulo)+(p.kind==='lista'?' — Lista de circuitos':'');
+  let body='';
+  if(p.kind==='diag'&&BOUNDS){
+    const b=DBOUNDS||BOUNDS;
+    body=`<svg x="${A.draw.x}" y="${A.draw.y}" width="${A.draw.w}" height="${A.draw.h}" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" preserveAspectRatio="xMidYMid meet" font-family="Arial, Helvetica, sans-serif">${diagramMarkup()}</svg>`;
+  }else if(p.kind==='lista'){
+    const cols=[['CIRCUITO (ORIGEM / SAÍDA)',.2],['DESTINO',.16],['PROTEÇÃO',.08],['SISTEMA',.07],['CABO',.07],['COMPR.',.06],['TENSÃO',.07],['kW',.05],['Ib (A)',.06],['ΔV %',.06],['STATUS',.08]];
+    const x=A.draw.x,w=Math.min(A.draw.w,300),rh=5.5;let y=A.draw.y+2;
+    body+=`<text x="${x}" y="${y+4}" font-size="4.5" font-weight="700">LISTA DE CIRCUITOS</text>`;y+=8;
+    let cx=x;cols.forEach(([n,f])=>{const cw=w*f;body+=`<rect x="${cx}" y="${y}" width="${cw}" height="${rh}" fill="#e9e9e9" stroke="#111" stroke-width=".3"/><text x="${cx+1.2}" y="${y+3.7}" font-size="2.4" font-weight="700">${n}</text>`;cx+=cw});
+    p.rows.forEach((r,k)=>{y+=rh;let cx=x;cols.forEach(([n,f],c)=>{const cw=w*f;const col=c===10?(r[c]==='ERRO'?'#c0392b':r[c]==='ATENÇÃO'?'#b07800':'#111'):'#111';body+=`<rect x="${cx}" y="${y}" width="${cw}" height="${rh}" fill="${k%2?'#fafafa':'#fff'}" stroke="#111" stroke-width=".2"/><text x="${cx+1.2}" y="${y+3.8}" font-size="2.6" fill="${F.cores==='pb'?'#111':col}" ${c===10?'font-weight="700"':''}>${xe(trunc(String(r[c]),Math.floor(cw/1.45)))}</text>`;cx+=cw})});
+  }
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" ${pxW?`width="${pxW}" height="${Math.round(pxW*H/W)}"`:`width="${W}mm" height="${H}mm"`} font-family="Arial, Helvetica, sans-serif" fill="#111">
+<rect width="${W}" height="${H}" fill="#fff"/>${fr.g}${body}${sideBlocks(A,p.kind)}${A.rv.g}${carimbo(A.cx,A.cy,idx+1,pages.length,titulo)}</svg>`;
+  return svg;
+}
+
+// ---- modal ----
+let PV=0;
+function abrirFolha(){
+  fLoad();if(!F.titulo)F.titulo=readCfg().titulo;
+  FKEYS.forEach(k=>{const el=$('f_'+k);if(!el)return;if(el.type==='checkbox')el.checked=!!F[k];else el.value=F[k]??''});
+  $('fLogoInfo').textContent=F.logo?'logo carregado':'';
+  $('folha').style.display='flex';PV=0;preview();
+}
+function lerFolha(){FKEYS.forEach(k=>{const el=$('f_'+k);if(!el)return;F[k]=el.type==='checkbox'?el.checked:el.value});fSave()}
+function preview(){
+  const n=paginas().length;PV=Math.min(PV,n-1);
+  $('fPrev').innerHTML=sheetSVG(PV).replace(/width="[\d.]+mm" height="[\d.]+mm"/,'width="100%" height="100%"');
+  $('fPag').textContent=`Folha ${PV+1} de ${n}`;$('fAnt').disabled=PV<=0;$('fProx').disabled=PV>=n-1;
+}
+let ptm;document.addEventListener('input',e=>{if(e.target.id&&e.target.id.startsWith('f_')){clearTimeout(ptm);ptm=setTimeout(()=>{lerFolha();preview()},250)}});
+document.addEventListener('change',e=>{if(e.target.id&&e.target.id.startsWith('f_')){lerFolha();preview()}});
+function svgToCanvas(svg,pxW,pxH){return new Promise((ok,ko)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=pxW;c.height=pxH;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,pxW,pxH);g.drawImage(img,0,0,pxW,pxH);ok(c)};img.onerror=()=>ko(new Error('falha ao rasterizar'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+function loadJsPDF(){if(window.jspdf)return Promise.resolve();return new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';s.onload=ok;s.onerror=()=>ko(new Error('não foi possível carregar o jsPDF'));document.head.appendChild(s)})}
+async function gerarPDF(){
+  lerFolha();const btn=$('fPdf');btn.disabled=true;const old=btn.textContent;
+  try{
+    await loadJsPDF();const[W,H]=pageSize(),dpi=DPI[F.fmt]||200,pxW=Math.round(W/25.4*dpi),pxH=Math.round(H/25.4*dpi);
+    const doc=new window.jspdf.jsPDF({orientation:W>H?'landscape':'portrait',unit:'mm',format:[W,H],compress:true});
+    const n=paginas().length;
+    for(let i=0;i<n;i++){btn.textContent=`Gerando ${i+1}/${n}…`;const c=await svgToCanvas(sheetSVG(i,pxW),pxW,pxH);if(i)doc.addPage([W,H],W>H?'landscape':'portrait');doc.addImage(c,'PNG',0,0,W,H,undefined,'FAST')}
+    doc.setProperties({title:(F.numero?F.numero+' - ':'')+(F.titulo||''),subject:'Diagrama unifilar',creator:'Gerador de Diagrama Elétrico'});
+    await baixar(nomeFolha()+'.pdf',doc.output('blob'),'application/pdf');
+  }catch(e){toast('Erro ao gerar PDF: '+e.message)}
+  btn.disabled=false;btn.textContent=old;
+}
+const nomeFolha=()=>[F.numero,'R'+(F.rev||'0'),F.titulo].filter(Boolean).join('_').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w-]+/g,'-').replace(/-+/g,'-');
+$('bFolha').onclick=abrirFolha;
+$('fFechar').onclick=()=>$('folha').style.display='none';
+$('folha').addEventListener('click',e=>{if(e.target.id==='folha')$('folha').style.display='none'});
+$('fAnt').onclick=()=>{PV--;preview()};$('fProx').onclick=()=>{PV++;preview()};
+$('fPdf').onclick=gerarPDF;
+$('fSvg').onclick=()=>{lerFolha();baixar(nomeFolha()+(PV?'_F'+(PV+1):'')+'.svg',sheetSVG(PV),'image/svg+xml')};
+$('fLogo').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{F.logo=r.result;$('fLogoInfo').textContent='logo carregado';fSave();preview()};r.readAsDataURL(f);e.target.value=''};
+$('fLogoRm').onclick=()=>{F.logo='';$('fLogoInfo').textContent='';fSave();preview()};
+fLoad();
+
+// ===== Início =====
+if(!load()||!S.lig.length)exemplo();
+render({fit:true});
+addEventListener('resize',()=>fit());
+</script>
+</body>
+</html>

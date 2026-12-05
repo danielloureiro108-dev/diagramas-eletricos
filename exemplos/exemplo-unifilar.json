@@ -1,0 +1,330 @@
+{
+  "formato": "gerador-diagrama-eletrico/1",
+  "cfg": {
+    "fp": 0.92,
+    "rho": 0.0178,
+    "dv": 4,
+    "dvAc": 7,
+    "titulo": "Diagrama Unifilar",
+    "rot": "full",
+    "cor": "status"
+  },
+  "equipamentos": [
+    {
+      "nome": "Concessionária",
+      "tipo": "rede",
+      "tensao": "13,8 kV",
+      "obs": ""
+    },
+    {
+      "nome": "TR-01",
+      "tipo": "transformador",
+      "tensao": "13,8 kV / 380 V",
+      "obs": "500 kVA"
+    },
+    {
+      "nome": "GMG-01",
+      "tipo": "gerador",
+      "tensao": "380 V",
+      "obs": "300 kVA"
+    },
+    {
+      "nome": "QTA-01",
+      "tipo": "ats",
+      "tensao": "380 V",
+      "obs": ""
+    },
+    {
+      "nome": "QGBT",
+      "tipo": "quadro",
+      "tensao": "380/220 V",
+      "obs": ""
+    },
+    {
+      "nome": "UPS-01",
+      "tipo": "ups",
+      "tensao": "380 V",
+      "obs": "40 kVA"
+    },
+    {
+      "nome": "QD-TI",
+      "tipo": "quadro",
+      "tensao": "380/220 V",
+      "obs": "estabilizado"
+    },
+    {
+      "nome": "Rack-01",
+      "tipo": "rack",
+      "tensao": "220 V",
+      "obs": ""
+    },
+    {
+      "nome": "Rack-02",
+      "tipo": "rack",
+      "tensao": "220 V",
+      "obs": ""
+    },
+    {
+      "nome": "AC-CPD",
+      "tipo": "hvac",
+      "tensao": "380 V",
+      "obs": ""
+    },
+    {
+      "nome": "QD-Força",
+      "tipo": "quadro",
+      "tensao": "380/220 V",
+      "obs": ""
+    },
+    {
+      "nome": "Bomba-01",
+      "tipo": "motor",
+      "tensao": "380 V",
+      "obs": "7,5 cv"
+    },
+    {
+      "nome": "Tomadas Escritório",
+      "tipo": "tomada",
+      "tensao": "220 V",
+      "obs": ""
+    },
+    {
+      "nome": "QD-Ilum",
+      "tipo": "quadro",
+      "tensao": "220 V",
+      "obs": ""
+    },
+    {
+      "nome": "Ilum. Bloco A",
+      "tipo": "iluminacao",
+      "tensao": "220 V",
+      "obs": ""
+    },
+    {
+      "nome": "Ilum. Externa",
+      "tipo": "iluminacao",
+      "tensao": "220 V",
+      "obs": ""
+    }
+  ],
+  "ligacoes": [
+    {
+      "origem": "Concessionária",
+      "saida": "",
+      "disj": "",
+      "curva": "—",
+      "sistema": "3F",
+      "cabo": "35",
+      "comp": "40",
+      "tensao": "13800",
+      "kw": "",
+      "destino": "TR-01",
+      "entrada": "AT"
+    },
+    {
+      "origem": "TR-01",
+      "saida": "BT",
+      "disj": "350",
+      "curva": "—",
+      "sistema": "3F+N",
+      "cabo": "240",
+      "comp": "15",
+      "tensao": "380",
+      "kw": "",
+      "destino": "QTA-01",
+      "entrada": "Normal"
+    },
+    {
+      "origem": "GMG-01",
+      "saida": "",
+      "disj": "300",
+      "curva": "—",
+      "sistema": "3F+N",
+      "cabo": "185",
+      "comp": "30",
+      "tensao": "380",
+      "kw": "",
+      "destino": "QTA-01",
+      "entrada": "Emergência"
+    },
+    {
+      "origem": "QTA-01",
+      "saida": "Saída",
+      "disj": "350",
+      "curva": "—",
+      "sistema": "3F+N",
+      "cabo": "240",
+      "comp": "10",
+      "tensao": "380",
+      "kw": "",
+      "destino": "QGBT",
+      "entrada": "Barramento"
+    },
+    {
+      "origem": "QGBT",
+      "saida": "C1",
+      "disj": "80",
+      "curva": "C",
+      "sistema": "3F+N",
+      "cabo": "25",
+      "comp": "25",
+      "tensao": "380",
+      "kw": "",
+      "destino": "UPS-01",
+      "entrada": "Entrada"
+    },
+    {
+      "origem": "UPS-01",
+      "saida": "Saída",
+      "disj": "63",
+      "curva": "C",
+      "sistema": "3F+N",
+      "cabo": "16",
+      "comp": "8",
+      "tensao": "380",
+      "kw": "",
+      "destino": "QD-TI",
+      "entrada": "Barramento"
+    },
+    {
+      "origem": "QD-TI",
+      "saida": "C1",
+      "disj": "32",
+      "curva": "C",
+      "sistema": "1F+N",
+      "cabo": "6",
+      "comp": "12",
+      "tensao": "220",
+      "kw": "5",
+      "destino": "Rack-01",
+      "entrada": "PDU A"
+    },
+    {
+      "origem": "QD-TI",
+      "saida": "C2",
+      "disj": "32",
+      "curva": "C",
+      "sistema": "1F+N",
+      "cabo": "6",
+      "comp": "14",
+      "tensao": "220",
+      "kw": "5",
+      "destino": "Rack-02",
+      "entrada": "PDU A"
+    },
+    {
+      "origem": "QGBT",
+      "saida": "C2",
+      "disj": "40",
+      "curva": "C",
+      "sistema": "3F",
+      "cabo": "10",
+      "comp": "30",
+      "tensao": "380",
+      "kw": "18",
+      "destino": "AC-CPD",
+      "entrada": ""
+    },
+    {
+      "origem": "QGBT",
+      "saida": "C3",
+      "disj": "63",
+      "curva": "C",
+      "sistema": "3F+N",
+      "cabo": "16",
+      "comp": "60",
+      "tensao": "380",
+      "kw": "",
+      "destino": "QD-Força",
+      "entrada": "Barramento"
+    },
+    {
+      "origem": "QD-Força",
+      "saida": "C1",
+      "disj": "20",
+      "curva": "D",
+      "sistema": "3F",
+      "cabo": "4",
+      "comp": "45",
+      "tensao": "380",
+      "kw": "5.5",
+      "destino": "Bomba-01",
+      "entrada": ""
+    },
+    {
+      "origem": "QD-Força",
+      "saida": "C2",
+      "disj": "25",
+      "curva": "C",
+      "sistema": "1F+N",
+      "cabo": "2.5",
+      "comp": "40",
+      "tensao": "220",
+      "kw": "3.5",
+      "destino": "Tomadas Escritório",
+      "entrada": ""
+    },
+    {
+      "origem": "QGBT",
+      "saida": "C4",
+      "disj": "32",
+      "curva": "C",
+      "sistema": "3F+N",
+      "cabo": "6",
+      "comp": "35",
+      "tensao": "380",
+      "kw": "",
+      "destino": "QD-Ilum",
+      "entrada": "Barramento"
+    },
+    {
+      "origem": "QD-Ilum",
+      "saida": "C1",
+      "disj": "16",
+      "curva": "B",
+      "sistema": "1F+N",
+      "cabo": "1.5",
+      "comp": "50",
+      "tensao": "220",
+      "kw": "1.8",
+      "destino": "Ilum. Bloco A",
+      "entrada": ""
+    },
+    {
+      "origem": "QD-Ilum",
+      "saida": "C2",
+      "disj": "16",
+      "curva": "B",
+      "sistema": "1F+N",
+      "cabo": "2.5",
+      "comp": "70",
+      "tensao": "220",
+      "kw": "1.2",
+      "destino": "Ilum. Externa",
+      "entrada": ""
+    }
+  ],
+  "folha": {
+    "fmt": "A3",
+    "orient": "L",
+    "empresa": "FORESEA",
+    "subtitulo": "",
+    "titulo": "",
+    "projeto": "",
+    "area": "",
+    "numero": "DE-ELE-001",
+    "rev": "0",
+    "escala": "S/E",
+    "desenhista": "",
+    "verificado": "",
+    "aprovado": "",
+    "data": "05/12/2026",
+    "notas": "1. Diagrama gerado a partir do de-para de circuitos.\n2. Dimensionamento indicativo (NBR 5410, método B1, sem fatores de correção). Verificar em projeto.\n3. Seções em mm², comprimentos em metros.",
+    "revisoes": "0;05/12/2026;Emissão inicial;;",
+    "logo": "",
+    "lista": true,
+    "cores": "cor",
+    "zonas": true,
+    "legenda": true
+  }
+}
