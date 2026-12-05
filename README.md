@@ -8,10 +8,24 @@ Esta é a versão elétrica do Gerador de Topologia de rede.
 
 ## Como usar
 
-1. Abra o `index.html` no navegador ou publique pelo GitHub Pages (Settings → Pages → branch `main`, pasta `/`).
+1. Publique pelo GitHub Pages (Settings → Pages → branch `main`, pasta `/`) e acesse `https://danielloureiro108-dev.github.io/diagramas-eletricos/`. Também funciona abrindo o `index.html` direto, mas sem instalação nem modo offline.
 2. Na aba **Ligações (de-para)**, preencha cada linha: origem, saída, disjuntor (A), curva, sistema (1F+N, 2F, 3F, 3F+N), cabo (mm²), comprimento (m), tensão (V), carga (kW), destino e entrada.
 3. O diagrama é montado ao lado. Equipamentos novos são criados automaticamente, e o tipo é deduzido pelo nome (QD-, TR-, GMG, UPS, QTA…). Você pode ajustar o tipo na aba **Equipamentos**.
 4. Para começar com dados prontos, clique em **Carregar exemplo** ou importe `exemplos/exemplo-unifilar.json`.
+
+## Instalar como aplicativo (PWA)
+
+O gerador é um PWA: depois de publicado em HTTPS (GitHub Pages, por exemplo), pode ser instalado e funciona **offline**.
+
+- **Windows, Linux, macOS (Chrome ou Edge):** clique em **⬇ Instalar app** no topo ou no ícone de instalar da barra de endereço. Instalado, ele abre em janela própria e aceita abrir arquivos `.json`/`.csv` pelo sistema ("Abrir com").
+- **Android (Chrome):** use **⬇ Instalar app** ou o menu ⋮ → *Instalar aplicativo*.
+- **iPhone/iPad (Safari):** Compartilhar → *Adicionar à Tela de Início*. A página mostra essa dica uma vez.
+
+Os dados ficam no armazenamento do navegador do aparelho; para levar de um aparelho a outro, use Exportar → JSON. Quando houver versão nova publicada, aparece o aviso **Nova versão disponível → Atualizar**.
+
+Ao publicar uma mudança, altere `VERSAO` em `sw.js` (ex.: `gde-v1.1.1`) para que os aparelhos instalados baixem a atualização.
+
+O PDF usa o jsPDF de `cdnjs.cloudflare.com`. Ele é guardado em cache na instalação; se a instalação aconteceu sem acesso ao CDN, gere um PDF uma vez com internet e depois ele funciona offline.
 
 ## Funcionalidades
 

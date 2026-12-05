@@ -2,8 +2,18 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gerador de Diagrama Elétrico</title>
+<meta name="description" content="De-para de circuitos para diagrama unifilar, verificações e folha de engenharia em PDF.">
+<meta name="theme-color" content="#d97a06">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Diagramas">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 /* Plano: ferramenta técnica, tabela de-para à esquerda, diagrama unifilar à direita. Tons de prancheta + âmbar elétrico. */
 :root{--bg:#f4f5f2;--panel:#ffffff;--ink:#1c2321;--muted:#66706c;--line:#d9ddd8;--accent:#d97a06;--accent-ink:#fff;--ok:#2f7d4f;--warn:#c98a00;--err:#c0392b;--grid:#e6e8e3;--node:#ffffff;--wire:#3b4541}
@@ -18,10 +28,16 @@ button,input,select,textarea{font:inherit;color:inherit}
 <body>
 
 <style>
-header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
 header h1{font-size:16px;margin:0;display:flex;align-items:center;gap:8px}
 header h1 .bolt{width:22px;height:22px;border-radius:5px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink);font-weight:800}
 header .sp{flex:1}
+#bInstalar{display:none}
+@media (max-width:700px){header{gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}header::-webkit-scrollbar{display:none}header h1{font-size:14px;white-space:nowrap}header .sub,header .sp{display:none}header .btn{padding:5px 8px;font-size:12.5px}header label.btn{white-space:nowrap}
+.tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.tab{white-space:nowrap}#left .pane{max-height:58vh}#stage{height:75vh!important}#folha{padding:0}#folha .box{border-radius:0}}
+@media (display-mode:standalone){header .sub{display:none}}
+#iosHint{display:none;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;z-index:25;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:13px}
+#updBar{display:none;position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 10px 8px 14px;border-radius:8px;z-index:25;align-items:center;gap:10px;font-size:13px}
 .btn{border:1px solid var(--line);background:var(--panel);padding:6px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
 .btn:hover{border-color:var(--accent)}
 .btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
@@ -32,8 +48,9 @@ header .sp{flex:1}
 </style>
 <header>
   <h1><span class="bolt">⚡</span>Gerador de Diagrama Elétrico</h1>
-  <span style="color:var(--muted);font-size:12px">de-para de circuitos → diagrama unifilar</span>
+  <span class="sub" style="color:var(--muted);font-size:12px">de-para de circuitos → diagrama unifilar</span>
   <span class="sp"></span>
+  <button class="btn" id="bInstalar" title="Instalar como aplicativo">⬇ Instalar app</button>
   <button class="btn" id="bExemplo">Carregar exemplo</button>
   <button class="btn" id="bLimpar">Limpar</button>
   <label class="btn">Importar JSON/CSV<input type="file" id="fImport" accept=".json,.csv,.txt" hidden></label>
@@ -245,6 +262,8 @@ textarea{min-height:90px;resize:vertical}
   <button data-x="csvg">Copiar SVG</button>
 </div>
 <div id="toast"></div>
+<div id="iosHint">Para instalar no iPhone/iPad: toque em <b>Compartilhar</b> <span style="font-size:15px">⎋</span> e depois em <b>Adicionar à Tela de Início</b>. <button class="btn sm" style="float:right" onclick="this.parentNode.style.display='none';try{localStorage.setItem('gde.iosHint','1')}catch(e){}">Ok</button></div>
+<div id="updBar">Nova versão disponível <button class="btn sm pri" id="bAtualizar">Atualizar</button></div>
 
 <script>
 // ===== Modelo =====
@@ -552,9 +571,15 @@ function fit(){if(!BOUNDS)return;const r=$('stage').getBoundingClientRect();cons
 function zoom(f,cx,cy){const r=$('stage').getBoundingClientRect();cx=cx??r.width/2;cy=cy??r.height/2;const px=VB.x+cx/r.width*VB.w,py=VB.y+cy/r.height*VB.h;VB.w*=f;VB.h*=f;VB.x=px-cx/r.width*VB.w;VB.y=py-cy/r.height*VB.h;applyVB()}
 (function(){const st=$('stage');let drag=null;
   st.addEventListener('wheel',e=>{e.preventDefault();const r=st.getBoundingClientRect();zoom(e.deltaY>0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)},{passive:false});
-  st.addEventListener('pointerdown',e=>{if(e.target.closest('.btn,.legend'))return;drag={x:e.clientX,y:e.clientY,vx:VB.x,vy:VB.y};st.classList.add('drag');st.setPointerCapture(e.pointerId)});
-  st.addEventListener('pointermove',e=>{if(!drag)return;const r=st.getBoundingClientRect();VB.x=drag.vx-(e.clientX-drag.x)/r.width*VB.w;VB.y=drag.vy-(e.clientY-drag.y)/r.height*VB.h;applyVB()});
-  const end=()=>{drag=null;st.classList.remove('drag')};st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end);
+  const pts=new Map();let pinch=null;
+  const dist=()=>{const [a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+  const mid=()=>{const [a,b]=[...pts.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+  st.addEventListener('pointerdown',e=>{if(e.target.closest('.btn,.legend'))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});st.setPointerCapture(e.pointerId);
+    if(pts.size===2){drag=null;pinch={d:dist()}}else if(pts.size===1){drag={x:e.clientX,y:e.clientY,vx:VB.x,vy:VB.y};st.classList.add('drag')}});
+  st.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const r=st.getBoundingClientRect();
+    if(pinch&&pts.size===2){const d=dist();if(d>0){const m=mid();zoom(pinch.d/d,m.x-r.left,m.y-r.top);pinch.d=d}return}
+    if(!drag)return;VB.x=drag.vx-(e.clientX-drag.x)/r.width*VB.w;VB.y=drag.vy-(e.clientY-drag.y)/r.height*VB.h;applyVB()});
+  const end=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(pts.size===0){drag=null;st.classList.remove('drag')}else if(pts.size===1){const [q]=[...pts.values()];drag={x:q.x,y:q.y,vx:VB.x,vy:VB.y}}};st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end);
   $('zIn').onclick=()=>zoom(1/1.25);$('zOut').onclick=()=>zoom(1.25);$('zFit').onclick=fit;
 })();
 
@@ -851,6 +876,34 @@ fLoad();
 if(!load()||!S.lig.length)exemplo();
 render({fit:true});
 addEventListener('resize',()=>fit());
+// ===== PWA: instalação, offline e atualização =====
+(function(){
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  let deferred=null;
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('bInstalar').style.display='inline-block'});
+  $('bInstalar').onclick=async()=>{if(!deferred)return;deferred.prompt();const r=await deferred.userChoice;deferred=null;$('bInstalar').style.display='none';if(r.outcome==='accepted')toast('Aplicativo instalado')};
+  addEventListener('appinstalled',()=>{$('bInstalar').style.display='none'});
+  // iOS não tem prompt de instalação: mostra a dica uma vez
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let visto=false;try{visto=!!localStorage.getItem('gde.iosHint')}catch(e){}
+  if(ios&&!standalone&&!visto&&location.protocol==='https:')setTimeout(()=>$('iosHint').style.display='block',1500);
+  // service worker (só em http/https e fora de iframes sandbox)
+  if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+    navigator.serviceWorker.register('sw.js').then(reg=>{
+      const avisar=w=>{if(!w)return;w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){$('updBar').style.display='flex';$('bAtualizar').onclick=()=>w.postMessage('atualizar')}})};
+      if(reg.waiting&&navigator.serviceWorker.controller){$('updBar').style.display='flex';$('bAtualizar').onclick=()=>reg.waiting.postMessage('atualizar')}
+      reg.addEventListener('updatefound',()=>avisar(reg.installing));
+    }).catch(()=>{});
+    let rec=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rec)return;rec=true;location.reload()});
+  }
+  // abrir arquivos .json/.csv pelo sistema (app instalado no desktop)
+  if('launchQueue' in window)launchQueue.setConsumer(async p=>{for(const h of p.files||[]){const f=await h.getFile();const dt=new DataTransfer();dt.items.add(f);$('fImport').files=dt.files;$('fImport').dispatchEvent(new Event('change'))}});
+  // atalhos do app
+  const rota=()=>{if(location.hash==='#folha')setTimeout(abrirFolha,300);else if(location.hash==='#ia')document.querySelector('.tab[data-t=ia]').click()};
+  rota();addEventListener('hashchange',rota);
+  addEventListener('online',()=>toast('Conectado'));addEventListener('offline',()=>toast('Sem conexão — o app continua funcionando'));
+})();
+
 </script>
 </body>
 </html>
