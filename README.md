@@ -29,7 +29,8 @@ O PDF usa o jsPDF de `cdnjs.cloudflare.com`. Ele é guardado em cache na instala
 
 ## Funcionalidades
 
-- **Diagrama unifilar com símbolos:** rede, transformador, gerador, QTA/ATS, quadro, UPS, retificador, motor, iluminação, tomadas, rack e ar-condicionado.
+- **Estilo técnico (CAD):** desenho no padrão de projeto (AutoCAD Electrical/EPLAN), com simbologia IEC 60617, quadros como barramentos, linhas ortogonais de espessura única, derivações com ponto, texto em maiúsculas e ramais sem cruzamento. Em Parâmetros dá para voltar ao estilo *cartões*, colorir por verificação ou por tensão.
+- **Símbolos:** rede (fonte c.a.), transformador, gerador, QTA/ATS (chave reversível com posição aberta tracejada), UPS e retificador (conversor), motor, luminária, tomada, rack, ar-condicionado e carga genérica.
 - **Desenho dos circuitos:** disjuntor no ramal, traços com o número de condutores e espessura da linha proporcional à seção. Quadros com mais de uma alimentação (por exemplo, normal e emergência) mostram cada chegada separada.
 - **Verificações:**
   - corrente de projeto (Ib), queda de tensão por circuito e queda acumulada desde a fonte;

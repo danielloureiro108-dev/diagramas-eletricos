@@ -161,9 +161,10 @@ textarea{min-height:90px;resize:vertical}
     </fieldset>
     <fieldset><legend>Diagrama</legend>
       <div class="f">
+        <label>Estilo</label><select id="cEstilo"><option value="tecnico">técnico (CAD, IEC 60617)</option><option value="cartoes">cartões</option></select>
         <label>Título</label><input id="cTitulo" value="Diagrama Unifilar">
         <label>Rótulos dos cabos</label><select id="cRot"><option value="full">completos</option><option value="short">resumidos</option><option value="none">ocultos</option></select>
-        <label>Cor dos cabos</label><select id="cCor"><option value="status">por verificação</option><option value="tensao">por tensão</option></select>
+        <label>Cor dos cabos</label><select id="cCor"><option value="mono">monocromático (padrão CAD)</option><option value="status">por verificação</option><option value="tensao">por tensão</option></select>
       </div>
     </fieldset>
   </div>
@@ -306,8 +307,8 @@ const num=v=>{const x=parseFloat(String(v??'').replace(',','.'));return isFinite
 function save(){try{localStorage.setItem('gde.v1',JSON.stringify({S,cfg:readCfg(),ia:{url:$('iaUrl').value,model:$('iaModel').value,modelV:$('iaModelV').value}}))}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem('gde.v1')||'null');if(d&&d.S){S=d.S;if(d.cfg)writeCfg(d.cfg);if(d.ia){$('iaUrl').value=d.ia.url||$('iaUrl').value;$('iaModel').value=d.ia.model||$('iaModel').value;$('iaModelV').value=d.ia.modelV||$('iaModelV').value}return true}}catch(e){}return false}
 const $=id=>document.getElementById(id);
-function readCfg(){return{fp:num($('cFp').value)||0.92,rho:num($('cRho').value)||0.0178,dv:num($('cDv').value)||4,dvAc:num($('cDvAc').value)||7,titulo:$('cTitulo').value,rot:$('cRot').value,cor:$('cCor').value}}
-function writeCfg(c){$('cFp').value=c.fp;$('cRho').value=c.rho;$('cDv').value=c.dv;$('cDvAc').value=c.dvAc??7;$('cTitulo').value=c.titulo||'Diagrama Unifilar';$('cRot').value=c.rot||'full';$('cCor').value=c.cor||'status'}
+function readCfg(){return{fp:num($('cFp').value)||0.92,rho:num($('cRho').value)||0.0178,dv:num($('cDv').value)||4,dvAc:num($('cDvAc').value)||7,titulo:$('cTitulo').value,rot:$('cRot').value,cor:$('cCor').value,estilo:$('cEstilo').value}}
+function writeCfg(c){$('cFp').value=c.fp;$('cRho').value=c.rho;$('cDv').value=c.dv;$('cDvAc').value=c.dvAc??7;$('cTitulo').value=c.titulo||'Diagrama Unifilar';$('cRot').value=c.rot||'full';$('cCor').value=(c.estilo?c.cor:'mono')||'mono';$('cEstilo').value=c.estilo||'tecnico'}
 
 // ===== Exemplo =====
 function exemplo(){
@@ -477,22 +478,24 @@ function resolveOverlap(pos){
 }
 
 const SVGNS='http://www.w3.org/2000/svg';
-function sym(tipo){
-  const s='stroke="currentColor" fill="none" stroke-width="1.6"';
+function sym(tipo){ // símbolos IEC 60617, caixa 40x40, terminais em (20,0) e (20,40)
+  const s='stroke="currentColor" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"';
+  const T=(x,y,t,fs)=>`<text x="${x}" y="${y}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Arial,sans-serif">${t}</text>`;
+  const wave=(x,y,w)=>`<path d="M${x-w} ${y}q${w/2} ${-w/1.3} ${w} 0t${w} 0"/>`;
   switch(tipo){
-    case'rede':return`<g ${s}><path d="M6 30 L20 6 L34 30 Z"/><path d="M14 22h12M20 6v-4"/></g>`;
-    case'transformador':return`<g ${s}><circle cx="20" cy="13" r="9"/><circle cx="20" cy="26" r="9"/></g>`;
-    case'gerador':return`<g ${s}><circle cx="20" cy="19" r="14"/><text x="20" y="18" font-size="11" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">G</text><path d="M13 25q3.5-4 7 0t7 0"/></g>`;
-    case'ats':return`<g ${s}><path d="M8 6v10M32 6v10M20 32v-10"/><path d="M20 22L9 15" stroke-width="2"/><circle cx="8" cy="16" r="1.8" fill="currentColor"/><circle cx="32" cy="16" r="1.8" fill="currentColor"/><circle cx="20" cy="22" r="1.8" fill="currentColor"/></g>`;
-    case'quadro':return`<g ${s}><rect x="4" y="5" width="32" height="28" rx="2"/><path d="M8 14h24" stroke-width="3"/><path d="M12 14v12M20 14v12M28 14v12"/></g>`;
-    case'ups':return`<g ${s}><rect x="4" y="5" width="32" height="28" rx="2"/><path d="M4 33L36 5"/><path d="M8 13q2.5-3 5 0t5 0"/><path d="M23 26h9M23 29h3M27 29h2M31 29h1"/></g>`;
-    case'retificador':return`<g ${s}><rect x="4" y="5" width="32" height="28" rx="2"/><path d="M4 33L36 5"/><path d="M8 13q2.5-3 5 0t5 0"/><path d="M23 25h9M23 28h9" stroke-dasharray="2 1.5"/></g>`;
-    case'motor':return`<g ${s}><circle cx="20" cy="19" r="14"/><text x="20" y="24" font-size="14" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">M</text></g>`;
-    case'iluminacao':return`<g ${s}><circle cx="20" cy="19" r="12"/><path d="M11.5 10.5l17 17M28.5 10.5l-17 17"/></g>`;
-    case'tomada':return`<g ${s}><path d="M8 26a12 12 0 0 1 24 0Z"/><path d="M15 26v6M25 26v6M20 14V6"/></g>`;
-    case'rack':return`<g ${s}><rect x="9" y="4" width="22" height="30" rx="1.5"/><path d="M12 10h16M12 16h16M12 22h16M12 28h16"/><circle cx="26" cy="10" r=".8" fill="currentColor"/></g>`;
-    case'hvac':return`<g ${s}><rect x="4" y="9" width="32" height="20" rx="2"/><path d="M20 12v14M14 15l12 8M26 15l-12 8"/></g>`;
-    default:return`<g ${s}><path d="M20 2v6l-6 3 12 5-12 5 12 5-6 3v6"/></g>`;
+    case'rede':return`<g ${s}><circle cx="20" cy="17" r="13"/>${wave(20,17,6)}<path d="M20 30V40"/></g>`;
+    case'transformador':return`<g ${s}><circle cx="20" cy="14" r="10"/><circle cx="20" cy="26" r="10"/><path d="M20 0V4M20 36V40"/></g>`;
+    case'gerador':return`<g ${s}><circle cx="20" cy="17" r="13"/>${wave(20,24,5)}<path d="M20 30V40"/></g>${T(20,17,'G',12)}`;
+    case'ats':return`<g ${s}><rect x="2" y="3" width="36" height="34" stroke-dasharray="3 2" stroke-width="1"/><path d="M12 0V8M28 0V8M20 32V40"/><path d="M20 32L12 9"/><path d="M20 32L28 9" stroke-dasharray="2 2" stroke-width="1"/><circle cx="12" cy="8" r="1.6" fill="currentColor"/><circle cx="28" cy="8" r="1.6" fill="currentColor"/><circle cx="20" cy="32" r="1.6" fill="currentColor"/></g>`;
+    case'quadro':return`<g ${s}><path d="M3 12H37" stroke-width="4" stroke-linecap="butt"/><path d="M10 12V34M20 12V34M30 12V34"/></g>`;
+    case'ups':return`<g ${s}><rect x="6" y="5" width="28" height="30"/><path d="M6 35L34 5M20 0V5M20 35V40"/>${wave(15,15,3.5)}${wave(25,29,3.5)}</g>`;
+    case'retificador':return`<g ${s}><rect x="6" y="5" width="28" height="30"/><path d="M6 35L34 5M20 0V5M20 35V40"/>${wave(15,15,3.5)}<path d="M21 26h8M21 29.5h8"/></g>`;
+    case'motor':return`<g ${s}><circle cx="20" cy="23" r="13"/><path d="M20 0V10"/>${wave(20,31,5)}</g>${T(20,24,'M',13)}`;
+    case'iluminacao':return`<g ${s}><circle cx="20" cy="24" r="11"/><path d="M12.2 16.2L27.8 31.8M27.8 16.2L12.2 31.8M20 0V13"/></g>`;
+    case'tomada':return`<g ${s}><path d="M20 0V14M9 14A11 11 0 0 0 31 14Z"/></g>`;
+    case'rack':return`<g ${s}><rect x="8" y="12" width="24" height="26"/><path d="M20 0V12M12 19H28M12 26H28M12 33H28"/></g>`;
+    case'hvac':return`<g ${s}><rect x="8" y="12" width="24" height="26"/><path d="M20 0V12"/></g>${T(20,29,'AC',10)}`;
+    default:return`<g ${s}><rect x="10" y="12" width="20" height="22"/><path d="M20 0V12"/></g>`;
   }
 }
 function corTensao(V){if(!V)return'var(--muted)';if(V>1000)return'#8e44ad';if(V>=380)return'#d35400';if(V>=220)return'#2471a3';return'#16a085'}
@@ -500,7 +503,90 @@ function corStatus(st){return st==='err'?'var(--err)':st==='warn'?'var(--warn)':
 function espessura(S_){if(!S_)return 1.6;return Math.min(6,1.4+Math.log2(S_)*0.55)}
 
 let VB={x:0,y:0,w:1000,h:700},BOUNDS=null,DBOUNDS=null;
-function renderSvg(calc){
+// ===== Diagrama técnico (estilo CAD / IEC 60617) =====
+const TF="'ISOCPEUR','Arial Narrow','Liberation Sans Narrow',Arial,sans-serif";
+const SH=46,SC=SH/40,LVH=182,XS=1.2;
+const U=t=>esc(String(t??'').toUpperCase());
+const tw=(t,fs)=>String(t).length*fs*0.56;
+function brk(x,y,c){return `<g stroke="${c}" fill="none" stroke-width="1.6" stroke-linecap="round"><path d="M${x} ${y+9.5}L${x-7} ${y-6.5}"/><path d="M${x-10} ${y-10}l6 6M${x-4} ${y-10}l-6 6" stroke-width="1.3"/></g>`}
+function ticks(x,y,n,c){let s='';for(let k=0;k<n;k++){const yy=y+(k-(n-1)/2)*4;s+=`<path d="M${x-5} ${yy+2.5}L${x+5} ${yy-2.5}" stroke="${c}" stroke-width="1.2"/>`}return s}
+function drawAts(c,y){const k='var(--ink)',b=y+SH-10,t=y+12;
+  return `<g fill="none" stroke="${k}" stroke-width="1.6" stroke-linecap="round"><rect x="${c-36}" y="${y+4}" width="72" height="${SH-8}" stroke-width="1" stroke-dasharray="5 3"/><path d="M${c-23} ${y}V${t}M${c+23} ${y}V${t}M${c} ${b}V${y+SH}"/><path d="M${c} ${b}L${c-23} ${t+1}"/><path d="M${c} ${b}L${c+22} ${t+3}" stroke-dasharray="3 3" stroke-width="1"/><circle cx="${c-23}" cy="${t}" r="2" fill="${k}"/><circle cx="${c+23}" cy="${t}" r="2" fill="${k}"/><circle cx="${c}" cy="${b}" r="2" fill="${k}"/></g>`}
+function renderSvg(calc){return calc.cfg.estilo==='cartoes'?renderSvgCards(calc):renderTecnico(calc)}
+function renderTecnico(calc){
+  const svg=$('svg'),cfg=calc.cfg,{pos}=layout(calc),INK='var(--ink)';
+  $('empty').style.display=S.lig.length?'none':'grid';
+  const cx=new Map(),ty=new Map();
+  pos.forEach((p,n)=>{cx.set(n,Math.round((p.x+NW/2)*XS));ty.set(n,Math.round(p.y/RH)*LVH)});
+  const tp=n=>(eqByName(n)||{tipo:'carga'}).tipo,isBus=n=>tp(n)==='quadro';
+  const botY=n=>isBus(n)?ty.get(n):ty.get(n)+SH;
+  const insOf=n=>(calc.inc.get(n)||[]).filter(i=>pos.has(S.lig[i].origem));
+  const inX=(n,i)=>{const ins=insOf(n),N=ins.length,k=ins.indexOf(i);return N<=1||k<0?cx.get(n):cx.get(n)+(k-(N-1)/2)*46};
+  let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+  const bb=(a,b,c,d)=>{minX=Math.min(minX,a);minY=Math.min(minY,b);maxX=Math.max(maxX,c);maxY=Math.max(maxY,d)};
+  let wires='',syms='',txt='';
+  const T=(x,y,t,fs,w,fill,anc)=>`<text x="${x}" y="${y}" font-size="${fs}" font-weight="${w}" fill="${fill}" text-anchor="${anc||'start'}">${U(t)}</text>`;
+  // barramentos
+  const busX=new Map();
+  pos.forEach((p,n)=>{if(!isBus(n))return;const xs=[cx.get(n)];insOf(n).forEach(i=>xs.push(inX(n,i)));(calc.out.get(n)||[]).forEach(i=>{const d=S.lig[i].destino;if(pos.has(d))xs.push(inX(d,i))});let a=Math.min(...xs)-28,b=Math.max(...xs)+28;if(b-a<96){const m=(a+b)/2;a=m-48;b=m+48}busX.set(n,[a,b])});
+  // equipamentos
+  pos.forEach((p,n)=>{
+    const e=eqByName(n)||{tipo:'carga',tensao:'',obs:''},c=cx.get(n),y=ty.get(n),sub=[e.tensao,e.obs].filter(Boolean).join(' · ');
+    const lines=[[n,12.5,700,INK]];if(sub)lines.push([sub,10.5,400,'var(--muted)']);
+    const w=Math.max(...lines.map(L=>tw(L[0],L[1])));
+    if(isBus(n)){const [a,b]=busX.get(n);
+      wires+=`<path d="M${a} ${y}H${b}" stroke="${INK}" stroke-width="5" fill="none"/>`;
+      lines.forEach((L,k)=>txt+=T(a-9,y+4-(lines.length-1)*7+k*14,L[0],L[1],L[2],L[3],'end'));
+      bb(a-9-w,y-20,b,y+20);
+    }else{
+      const ats=e.tipo==='ats';
+      syms+=ats?drawAts(c,y):`<g transform="translate(${c-20*SC} ${y}) scale(${SC})" color="${INK}">${sym(e.tipo)}</g>`;
+      const tx=ats?c-42:c+20*SC+10;
+      lines.forEach((L,k)=>txt+=T(tx,y+17+k*14,L[0],L[1],L[2],L[3],ats?'end':'start'));
+      bb(ats?tx-w:c-40,y-4,ats?c+36:tx+w,y+SH+4);
+    }
+  });
+  // circuitos
+  S.lig.forEach((l,i)=>{
+    const a=pos.get(l.origem),b=pos.get(l.destino);if(!a||!b)return;
+    const r=calc.res.get(i),V=num(l.tensao);
+    const col=cfg.cor==='status'?corStatus(r.status):cfg.cor==='tensao'?corTensao(V):INK;
+    const yA=botY(l.origem),yB=ty.get(l.destino),xB=inX(l.destino,i),pb=isBus(l.origem),xA=pb?xB:cx.get(l.origem);
+    if(yB<=yA+40){ // retorno / mesmo nível: contorna pela lateral
+      const sd=xB>=xA?1:-1;
+      wires+=`<path d="M${xA} ${yA}V${yA+22}H${xB+sd*70}V${yB-18}H${xB}V${yB}" fill="none" stroke="${col}" stroke-width="1.6" stroke-dasharray="6 3"/>`;
+      bb(Math.min(xA,xB)-80,Math.min(yA,yB)-20,Math.max(xA,xB)+80,Math.max(yA,yB)+30);return}
+    const routed=Math.abs(xA-xB)>0.5,ym=routed?yB-28:yB,len=ym-yA,yb=yA+(len>=70?len*0.36:len/2),hasB=num(l.disj)!=null;
+    let d=hasB?`M${xA} ${yA}V${yb-9.5}M${xA} ${yb+9.5}V${ym}`:`M${xA} ${yA}V${ym}`;if(routed)d+=`H${xB}V${yB}`;
+    wires+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round"/>`;
+    if(hasB)wires+=brk(xA,yb,col);
+    const nC=({'1F+N':2,'2F':2,'3F':3,'3F+N':4})[l.sistema]||0;
+    wires+=ticks(xA,yb+(hasB?25:0),nC,col);
+    const dot=(x,y)=>wires+=`<circle cx="${x}" cy="${y}" r="2.8" fill="${col}"/>`;
+    if(pb||(calc.out.get(l.origem)||[]).length>1)wires=dot(xA,yA)||wires;
+    if(isBus(l.destino))wires=dot(xB,yB)||wires;
+    if(cfg.rot!=='none'){
+      const prot=hasB?`${l.curva&&l.curva!=='—'?l.curva:''}${l.disj}A`:'';
+      const L1=[l.saida,prot].filter(Boolean).join(' · '),L2=[l.sistema,l.cabo?`${l.cabo}MM²`:'',l.comp?`${l.comp}M`:''].filter(Boolean).join(' · ');
+      const L3=[r.kw>0?`${r.kw.toFixed(1)}KW`:'',r.ib!=null?`${r.ib.toFixed(1)}A`:'',r.dv!=null?`ΔV ${r.dv.toFixed(2)}%`:''].filter(Boolean).join(' · ');
+      const ls=(cfg.rot==='short'?[[L1,700,INK],[L2,400,INK]]:[[L1,700,INK],[L2,400,INK],[L3,400,'var(--muted)']]).filter(x=>x[0]);
+      ls.forEach((L,k)=>txt+=T(xA+14,yb-6+k*12.5,L[0],10.5,L[1],L[2]));
+      bb(xA,yb-16,xA+14+Math.max(...ls.map(L=>tw(L[0],10.5))),yb+28);
+    }
+    const en=String(l.entrada||'').trim();
+    if(en&&!(isBus(l.destino)&&/barramento/i.test(en))){const ins=insOf(l.destino),k=ins.indexOf(i),left=ins.length>1&&k<ins.length/2;txt+=T(left?xB-6:xB+6,yB-7,en,9,400,'var(--muted)',left?'end':'start');bb(xB-6-tw(en,9),yB-18,xB+6+tw(en,9),yB)}
+    bb(Math.min(xA,xB)-6,yA,Math.max(xA,xB)+6,yB);
+  });
+  if(!pos.size){minX=minY=0;maxX=800;maxY=500}
+  const pad=50;
+  BOUNDS={x:minX-pad,y:minY-pad-46,w:maxX-minX+2*pad,h:maxY-minY+2*pad+46};
+  DBOUNDS={x:minX-24,y:minY-24,w:maxX-minX+48,h:maxY-minY+48};
+  const title=`<g id="dtitle"><text x="${minX}" y="${minY-40}" font-size="16" font-weight="700" fill="var(--ink)" font-family="${TF}">${U(cfg.titulo)}</text><text x="${minX}" y="${minY-26}" font-size="10" fill="var(--muted)" font-family="${TF}">${S.lig.length} CIRCUITOS · ${pos.size} EQUIPAMENTOS · ${new Date().toLocaleDateString('pt-BR')}</text></g>`;
+  svg.innerHTML=`<g id="world">${title}<g font-family="${TF}">${wires}${syms}${txt}</g></g>`;
+  applyVB();renderLegend(cfg);
+}
+
+function renderSvgCards(calc){
   const svg=$('svg');const cfg=calc.cfg;
   const {pos}=layout(calc);
   $('empty').style.display=S.lig.length?'none':'grid';
@@ -561,8 +647,8 @@ function renderSvg(calc){
 }
 const trunc=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
 function renderLegend(cfg){
-  const it=cfg.cor==='tensao'?[['#8e44ad','MT (>1 kV)'],['#d35400','380 V+'],['#2471a3','220 V'],['#16a085','<220 V / CC']]:[['var(--wire)','OK'],['var(--warn)','Atenção'],['var(--err)','Erro']];
-  $('legend').innerHTML=it.map(([c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('')+`<span>▢✕ disjuntor · traços = nº de condutores · espessura ∝ seção</span>`;
+  const it=cfg.cor==='tensao'?[['#8e44ad','MT (>1 kV)'],['#d35400','380 V+'],['#2471a3','220 V'],['#16a085','<220 V / CC']]:cfg.cor==='status'?[['var(--wire)','OK'],['var(--warn)','Atenção'],['var(--err)','Erro']]:[['var(--ink)','Condutor']];
+  $('legend').innerHTML=it.map(([c,t])=>`<span><i style="background:${c}"></i>${t}</span>`).join('')+`<span>disjuntor IEC · traços = nº de condutores · ● derivação · barra grossa = barramento</span>`;
 }
 
 // ===== Pan / zoom =====
@@ -607,6 +693,7 @@ $('tEq').addEventListener('click',e=>{const d=e.target.dataset.deleq;if(d!=null)
 $('bAddLig').onclick=()=>{const last=S.lig[S.lig.length-1];S.lig.push({origem:last?last.origem:'',saida:'',disj:'',curva:'C',sistema:'1F+N',cabo:'2.5',comp:'',tensao:last?last.tensao:'220',kw:'',destino:'',entrada:''});render();const rows=$('tLig').tBodies[0].rows;rows[rows.length-1]?.querySelector('[data-k=destino]')?.focus()};
 $('bAddEq').onclick=()=>{let k=1;while(eqByName('Novo-'+k))k++;S.equip.push({nome:'Novo-'+k,tipo:'quadro',tensao:'',obs:''});render()};
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t.dataset.t))});
+$('cEstilo').addEventListener('change',()=>render({keepLig:true,keepEq:true,fit:true}));
 ['cFp','cRho','cDv','cDvAc','cTitulo','cRot','cCor'].forEach(id=>$(id).addEventListener('input',()=>later({keepLig:true,keepEq:true})));
 $('bExemplo').onclick=()=>{exemplo();render({fit:true});toast('Exemplo carregado')};
 const conf={pend:false};
@@ -706,13 +793,13 @@ const DPI={A4:300,A3:300,A2:200,A1:150,A0:110};
 const PRINT={ink:'#111111',muted:'#555555',node:'#ffffff',wire:'#222222',err:'#c0392b',warn:'#b07800',ok:'#2f7d4f',bg:'#ffffff',line:'#999999',grid:'#eeeeee',accent:'#d97a06'};
 const hoje=()=>new Date().toLocaleDateString('pt-BR');
 let F={fmt:'A3',orient:'L',empresa:'FORESEA',subtitulo:'',titulo:'',projeto:'',area:'',numero:'DE-ELE-001',rev:'0',escala:'S/E',desenhista:'',verificado:'',aprovado:'',data:hoje(),
-  notas:'1. Diagrama gerado a partir do de-para de circuitos.\n2. Dimensionamento indicativo (NBR 5410, método B1, sem fatores de correção). Verificar em projeto.\n3. Seções em mm², comprimentos em metros.',
+  notas:'1. DIAGRAMA GERADO A PARTIR DO DE-PARA DE CIRCUITOS.\n2. SIMBOLOGIA CONFORME IEC 60617.\n3. DIMENSIONAMENTO INDICATIVO (NBR 5410, MÉTODO B1, SEM FATORES DE CORREÇÃO). VERIFICAR EM PROJETO.\n4. SEÇÕES EM MM², COMPRIMENTOS EM METROS.',
   revisoes:'0;'+hoje()+';Emissão inicial;;',logo:'',lista:true,cores:'cor',zonas:true,legenda:true};
 const FKEYS=['fmt','orient','empresa','subtitulo','titulo','projeto','area','numero','rev','escala','desenhista','verificado','aprovado','data','notas','revisoes','lista','cores','zonas','legenda'];
 function fLoad(){try{const d=JSON.parse(localStorage.getItem('gde.folha')||'null');if(d)Object.assign(F,d)}catch(e){}}
 function fSave(){try{localStorage.setItem('gde.folha',JSON.stringify(F))}catch(e){}}
-const xe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function wrap(t,maxW,fs){const cw=fs*0.52,n=Math.max(4,Math.floor(maxW/cw)),out=[];String(t||'').split('\n').forEach(p=>{let line='';p.split(/\s+/).forEach(w=>{if((line+' '+w).trim().length>n){if(line)out.push(line);line=w}else line=(line+' '+w).trim()});out.push(line)});return out}
+const xe=s=>String(s??'').toUpperCase().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function wrap(t,maxW,fs){const cw=fs*0.6,n=Math.max(4,Math.floor(maxW/cw)),out=[];String(t||'').split('\n').forEach(p=>{let line='';p.split(/\s+/).forEach(w=>{if((line+' '+w).trim().length>n){if(line)out.push(line);line=w}else line=(line+' '+w).trim()});out.push(line)});return out}
 
 function diagramMarkup(){
   // diagrama atual sem o título, com cores de impressão
@@ -774,7 +861,7 @@ function legendaBox(x,y,w,h){
   const per=Math.max(1,Math.floor(w/58)),rows=Math.ceil(used.length/per),need=Math.min(h,10+rows*9+12);
   let g=`<rect x="${x}" y="${y}" width="${w}" height="${need}" fill="none" stroke="#111" stroke-width=".35"/><text x="${x+2}" y="${y+4.5}" font-size="3" font-weight="700">LEGENDA</text>`;
   used.forEach((t,k)=>{const cx=x+3+(k%per)*(w-4)/per,cy=y+7+Math.floor(k/per)*9;if(cy+8>y+need-11)return;g+=`<g transform="translate(${cx},${cy}) scale(.2)" color="#111">${sym(t)}</g><text x="${cx+10}" y="${cy+5}" font-size="2.5">${xe(TIPOS[t])}</text>`});
-  const ly=y+need-9;g+=`<g transform="translate(${x+3},${ly})"><rect x="0" y="0" width="3.2" height="3.2" fill="#fff" stroke="#111" stroke-width=".3"/><path d="M.6 .6l2 2M2.6 .6l-2 2" stroke="#111" stroke-width=".25"/><text x="5" y="2.6" font-size="2.4">Disjuntor (curva + In)</text>
+  const ly=y+need-9;g+=`<g transform="translate(${x+3},${ly})"><path d="M1.6 -.5V.8M1.6 3.5V4.3M1.6 3.5L.4 1M-.1 .2L.9 1.2M.9 .2L-.1 1.2" stroke="#111" stroke-width=".28" fill="none"/><text x="5" y="2.6" font-size="2.4">Disjuntor (curva + In)</text>
     <path d="M48 2.8l2-1.6M49.2 3l2-1.6M50.4 3.2l2-1.6" stroke="#111" stroke-width=".25"/><text x="54" y="2.6" font-size="2.4">Nº de condutores</text>
     <text x="98" y="2.6" font-size="2.4">${F.cores==='cor'?'Vermelho = erro · âmbar = atenção':'Espessura proporcional à seção'}</text></g>`;
   return{g,h:need};
