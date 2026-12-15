@@ -46,11 +46,11 @@ O PDF usa o jsPDF de `cdnjs.cloudflare.com`. Ele é guardado em cache na instala
   - impressão colorida ou em preto e branco;
   - SVG vetorial da folha.
 - **Exportação:** JSON, CSV, SVG e PNG.
-- **IA (opcional, Ollama Cloud):**
-  - gera as ligações a partir de uma descrição em texto ou de imagens: print, foto do quadro, unifilar antigo, croqui;
-  - imagens podem ser coladas com Ctrl+V;
-  - modelo de texto `gpt-oss:120b` e modelo de imagens `qwen3-vl:235b`, ambos configuráveis;
-  - a API key fica só no `localStorage` do navegador.
+- **IA (opcional):**
+  - provedores: Anthropic (Claude), OpenAI, Google Gemini, Ollama Cloud e qualquer servidor compatível com OpenAI (Ollama local, LM Studio, Azure…);
+  - gera as ligações a partir de texto ou de imagens (print, foto do quadro, unifilar antigo, croqui; Ctrl+V cola);
+  - modelo configurável por provedor; a API key vai só ao provedor escolhido e só é guardada no navegador se você marcar "Lembrar a chave";
+  - a chamada sai direto do navegador. Se for bloqueada (prévia, CORS), use **Copiar prompt** e cole o JSON de volta. Em servidor local, libere o CORS (Ollama: `OLLAMA_ORIGINS=*`).
 
 ## Formato dos dados
 

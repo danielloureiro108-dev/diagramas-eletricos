@@ -1,6 +1,6 @@
 // Service worker — Gerador de Diagrama Elétrico
 // Troque a versão a cada publicação para forçar a atualização do cache.
-const VERSAO = 'gde-v1.2.0';
+const VERSAO = 'gde-v1.3.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
